@@ -6,7 +6,7 @@ import {
   TouchableOpacity,
   FlatList,
 } from 'react-native';
-
+import { API_URL } from '../config';
 
 interface OrderItem {
   id: number;
@@ -32,10 +32,10 @@ const KitchenScreen: React.FC<KitchenScreenProps> = ({ navigation: _navigation }
   const [orders, setOrders] = useState<KitchenOrder[]>([]);
 
   useEffect(() => {
-    // Simuler la récupération des commandes depuis une API
+    // Récupérer les commandes en cours depuis le backend
     const fetchOrders = async () => {
       try {
-        const response = await fetch('http://localhost:3000/api/orders/all');
+        const response = await fetch(`${API_URL}/api/orders/all`);
         const data = await response.json();
         const formattedOrders = data.map((order: any) => ({
         id: order.id,
