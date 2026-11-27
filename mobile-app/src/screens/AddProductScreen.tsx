@@ -13,6 +13,7 @@ import {
 import { showAlert } from '../alert';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiFetch } from '../api';
+import { colors, fonts } from '../theme';
 
 interface AddProductScreenProps {
   navigation: any;
@@ -94,7 +95,7 @@ const AddProductScreen: React.FC<AddProductScreenProps> = ({ navigation }) => {
             <TextInput
               style={styles.input}
               placeholder="ex: Couscous Royal"
-              placeholderTextColor="#aaa"
+              placeholderTextColor={colors.placeholder}
               value={name}
               onChangeText={setName}
             />
@@ -106,7 +107,7 @@ const AddProductScreen: React.FC<AddProductScreenProps> = ({ navigation }) => {
             <TextInput
               style={[styles.input, styles.inputMultiline]}
               placeholder="Ingrédients, allergènes..."
-              placeholderTextColor="#aaa"
+              placeholderTextColor={colors.placeholder}
               value={description}
               onChangeText={setDescription}
               multiline
@@ -120,7 +121,7 @@ const AddProductScreen: React.FC<AddProductScreenProps> = ({ navigation }) => {
             <TextInput
               style={styles.input}
               placeholder="ex: 12.50"
-              placeholderTextColor="#aaa"
+              placeholderTextColor={colors.placeholder}
               value={price}
               onChangeText={setPrice}
               keyboardType="decimal-pad"
@@ -166,7 +167,7 @@ const AddProductScreen: React.FC<AddProductScreenProps> = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: colors.sand,
   },
   header: {
     flexDirection: 'row',
@@ -174,16 +175,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 20,
     paddingVertical: 15,
-    backgroundColor: '#2c3e50',
+    backgroundColor: colors.ink,
   },
   backBtn: {
     color: 'white',
     fontSize: 16,
     width: 60,
   },
-  title: {
-    fontSize: 18,
-    fontWeight: 'bold',
+  title: { fontFamily: fonts.title,
+    fontSize: 22,
     color: 'white',
   },
   content: {
@@ -196,7 +196,7 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#2c3e50',
+    color: colors.ink,
     marginBottom: 8,
   },
   input: {
@@ -205,12 +205,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 14,
     fontSize: 16,
-    color: '#2c3e50',
+    color: colors.ink,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.08,
     shadowRadius: 3,
     elevation: 2,
+    borderWidth: 1,
+    borderColor: colors.sandDark,
   },
   inputMultiline: {
     minHeight: 90,
@@ -235,30 +237,30 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   catBtnActive: {
-    borderColor: '#3498db',
-    backgroundColor: '#ebf5fb',
+    borderColor: colors.primary,
+    backgroundColor: colors.primaryLight,
   },
   catText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#7f8c8d',
+    color: colors.muted,
   },
   catTextActive: {
-    color: '#3498db',
+    color: colors.primary,
   },
   errorText: {
-    color: '#e74c3c',
+    color: colors.danger,
     fontSize: 14,
     marginBottom: 16,
     textAlign: 'center',
   },
   submitBtn: {
-    backgroundColor: '#2ecc71',
+    backgroundColor: colors.success,
     borderRadius: 12,
     paddingVertical: 16,
     alignItems: 'center',
     marginTop: 8,
-    shadowColor: '#2ecc71',
+    shadowColor: colors.success,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 6,

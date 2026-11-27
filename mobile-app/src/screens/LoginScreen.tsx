@@ -13,6 +13,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_URL } from '../config';
 import { useUser } from '../context/UserContext';
+import { colors } from '../theme';
+import CarthageBrand from '../components/CarthageBrand';
+import { Frise, TileBand } from '../components/Zellige';
 
 interface LoginScreenProps {
   navigation: any;
@@ -64,13 +67,14 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
 
   return (
     <SafeAreaView style={styles.container}>
+      <TileBand height={44} />
+      <Frise />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardView}
       >
         <View style={styles.content}>
-          <Text style={styles.title}>🍽️ Restaurant App</Text>
-          <Text style={styles.subtitle}>Connectez-vous</Text>
+          <CarthageBrand subtitle="Connectez-vous" />
 
           <View style={styles.form}>
             <View style={styles.inputGroup}>
@@ -78,7 +82,7 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
               <TextInput
                 style={styles.input}
                 placeholder="ex: serveur1"
-                placeholderTextColor="#aaa"
+                placeholderTextColor={colors.placeholder}
                 value={username}
                 onChangeText={setUsername}
                 autoCapitalize="none"
@@ -91,7 +95,7 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
               <TextInput
                 style={styles.input}
                 placeholder="••••••••"
-                placeholderTextColor="#aaa"
+                placeholderTextColor={colors.placeholder}
                 value={password}
                 onChangeText={setPassword}
                 secureTextEntry
@@ -126,6 +130,8 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
           </View>
         </View>
       </KeyboardAvoidingView>
+      <Frise />
+      <TileBand height={44} />
     </SafeAreaView>
   );
 };
@@ -133,7 +139,7 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: colors.sand,
   },
   keyboardView: {
     flex: 1,
@@ -143,17 +149,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 30,
-  },
-  title: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    color: '#2c3e50',
-    marginBottom: 8,
-  },
-  subtitle: {
-    fontSize: 18,
-    color: '#7f8c8d',
-    marginBottom: 40,
   },
   form: {
     width: '100%',
@@ -165,7 +160,7 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#2c3e50',
+    color: colors.ink,
     marginBottom: 8,
   },
   input: {
@@ -174,26 +169,28 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 14,
     fontSize: 16,
-    color: '#2c3e50',
+    color: colors.ink,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.08,
     shadowRadius: 3,
     elevation: 2,
+    borderWidth: 1,
+    borderColor: colors.sandDark,
   },
   errorText: {
-    color: '#e74c3c',
+    color: colors.danger,
     fontSize: 14,
     marginBottom: 15,
     textAlign: 'center',
   },
   loginButton: {
-    backgroundColor: '#3498db',
+    backgroundColor: colors.primary,
     borderRadius: 12,
     paddingVertical: 16,
     alignItems: 'center',
     marginTop: 10,
-    shadowColor: '#3498db',
+    shadowColor: colors.primary,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 6,
@@ -213,10 +210,10 @@ const styles = StyleSheet.create({
   },
   registerLinkText: {
     fontSize: 15,
-    color: '#7f8c8d',
+    color: colors.muted,
   },
   registerLinkBold: {
-    color: '#3498db',
+    color: colors.primary,
     fontWeight: '600',
   },
 });

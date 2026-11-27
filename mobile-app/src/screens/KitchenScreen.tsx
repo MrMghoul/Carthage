@@ -7,6 +7,7 @@ import {
   FlatList,
 } from 'react-native';
 import { apiFetch } from '../api';
+import { colors, fonts } from '../theme';
 
 interface OrderItem {
   id: number;
@@ -63,10 +64,10 @@ const KitchenScreen: React.FC<KitchenScreenProps> = ({ navigation: _navigation }
 
   const getStatusColor = (status: string) => {
     switch (status) {
-      case 'en_attente': return '#e74c3c';
-      case 'en_cours': return '#f39c12';
-      case 'terminé': return '#2ecc71';
-      default: return '#95a5a6';
+      case 'en_attente': return colors.danger;
+      case 'en_cours': return colors.warning;
+      case 'terminé': return colors.success;
+      default: return colors.mutedLight;
     }
   };
 
@@ -80,7 +81,7 @@ const KitchenScreen: React.FC<KitchenScreenProps> = ({ navigation: _navigation }
   };
 
   const getPriorityColor = (priority: string) => {
-    return priority === 'urgente' ? '#e74c3c' : '#3498db';
+    return priority === 'urgente' ? colors.danger : colors.primary;
   };
 
   const handleItemStatusChange = (orderId: number, itemId: number) => {
@@ -180,7 +181,7 @@ const KitchenScreen: React.FC<KitchenScreenProps> = ({ navigation: _navigation }
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: colors.sand,
   },
   header: {
     flexDirection: 'row',
@@ -188,11 +189,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 20,
     paddingVertical: 15,
-    backgroundColor: '#e74c3c',
+    backgroundColor: colors.danger,
   },
-  title: {
-    fontSize: 20,
-    fontWeight: 'bold',
+  title: { fontFamily: fonts.title,
+    fontSize: 24,
     color: 'white',
   },
   logoutButton: {
@@ -209,10 +209,9 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: 20,
   },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#2c3e50',
+  sectionTitle: { fontFamily: fonts.title,
+    fontSize: 22,
+    color: colors.ink,
     marginBottom: 15,
   },
   ordersList: {
@@ -245,14 +244,14 @@ const styles = StyleSheet.create({
   tableNumber: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#2c3e50',
+    color: colors.ink,
   },
   orderTime: {
     fontSize: 14,
-    color: '#7f8c8d',
+    color: colors.muted,
   },
   urgentBadge: {
-    backgroundColor: '#e74c3c',
+    backgroundColor: colors.danger,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 15,
@@ -266,7 +265,7 @@ const styles = StyleSheet.create({
     marginBottom: 15,
   },
   orderItem: {
-    backgroundColor: '#f8f9fa',
+    backgroundColor: colors.sand,
     borderRadius: 8,
     padding: 12,
     marginBottom: 8,
@@ -280,7 +279,7 @@ const styles = StyleSheet.create({
   itemName: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#2c3e50',
+    color: colors.ink,
     flex: 1,
   },
   statusContainer: {
@@ -297,19 +296,19 @@ const styles = StyleSheet.create({
   },
   instructions: {
     fontSize: 14,
-    color: '#e67e22',
+    color: colors.warning,
     marginTop: 5,
     fontStyle: 'italic',
   },
   orderProgress: {
-    backgroundColor: '#ecf0f1',
+    backgroundColor: colors.sandDark,
     padding: 10,
     borderRadius: 8,
   },
   progressText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#2c3e50',
+    color: colors.ink,
     textAlign: 'center',
   },
 });

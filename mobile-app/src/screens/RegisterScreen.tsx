@@ -14,6 +14,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_URL } from '../config';
 import { useUser } from '../context/UserContext';
+import { colors } from '../theme';
+import CarthageBrand from '../components/CarthageBrand';
+import { Frise, TileBand } from '../components/Zellige';
 
 interface RegisterScreenProps {
   navigation: any;
@@ -101,6 +104,8 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ navigation }) => {
 
   return (
     <SafeAreaView style={styles.container}>
+      <TileBand height={44} />
+      <Frise />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardView}
@@ -110,8 +115,7 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ navigation }) => {
             <Text style={styles.backButtonText}>← Retour</Text>
           </TouchableOpacity>
 
-          <Text style={styles.title}>Créer un compte</Text>
-          <Text style={styles.subtitle}>Rejoindre l'équipe</Text>
+          <CarthageBrand subtitle="Créer un compte pour rejoindre l'équipe" />
 
           <View style={styles.form}>
 
@@ -121,7 +125,7 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ navigation }) => {
               <TextInput
                 style={styles.input}
                 placeholder="ex: jean_dupont"
-                placeholderTextColor="#aaa"
+                placeholderTextColor={colors.placeholder}
                 value={username}
                 onChangeText={setUsername}
                 autoCapitalize="none"
@@ -135,7 +139,7 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ navigation }) => {
               <TextInput
                 style={styles.input}
                 placeholder="6 caractères minimum"
-                placeholderTextColor="#aaa"
+                placeholderTextColor={colors.placeholder}
                 value={password}
                 onChangeText={setPassword}
                 secureTextEntry
@@ -148,7 +152,7 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ navigation }) => {
               <TextInput
                 style={styles.input}
                 placeholder="••••••••"
-                placeholderTextColor="#aaa"
+                placeholderTextColor={colors.placeholder}
                 value={confirmPassword}
                 onChangeText={setConfirmPassword}
                 secureTextEntry
@@ -211,6 +215,8 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ navigation }) => {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+      <Frise />
+      <TileBand height={44} />
     </SafeAreaView>
   );
 };
@@ -218,7 +224,7 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: colors.sand,
   },
   keyboardView: {
     flex: 1,
@@ -234,19 +240,8 @@ const styles = StyleSheet.create({
   },
   backButtonText: {
     fontSize: 16,
-    color: '#3498db',
+    color: colors.primary,
     fontWeight: '600',
-  },
-  title: {
-    fontSize: 30,
-    fontWeight: 'bold',
-    color: '#2c3e50',
-    marginBottom: 6,
-  },
-  subtitle: {
-    fontSize: 16,
-    color: '#7f8c8d',
-    marginBottom: 30,
   },
   form: {
     width: '100%',
@@ -257,7 +252,7 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#2c3e50',
+    color: colors.ink,
     marginBottom: 8,
   },
   input: {
@@ -266,12 +261,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 14,
     fontSize: 16,
-    color: '#2c3e50',
+    color: colors.ink,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.08,
     shadowRadius: 3,
     elevation: 2,
+    borderWidth: 1,
+    borderColor: colors.sandDark,
   },
   roleSelector: {
     flexDirection: 'row',
@@ -292,8 +289,8 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   roleOptionSelected: {
-    borderColor: '#3498db',
-    backgroundColor: '#ebf5fb',
+    borderColor: colors.primary,
+    backgroundColor: colors.primaryLight,
   },
   roleEmoji: {
     fontSize: 30,
@@ -302,28 +299,28 @@ const styles = StyleSheet.create({
   roleText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#7f8c8d',
+    color: colors.muted,
   },
   roleTextSelected: {
-    color: '#3498db',
+    color: colors.primary,
   },
   checkmark: {
     fontSize: 16,
     marginTop: 4,
   },
   errorText: {
-    color: '#e74c3c',
+    color: colors.danger,
     fontSize: 14,
     marginBottom: 15,
     textAlign: 'center',
   },
   registerButton: {
-    backgroundColor: '#2ecc71',
+    backgroundColor: colors.success,
     borderRadius: 12,
     paddingVertical: 16,
     alignItems: 'center',
     marginTop: 5,
-    shadowColor: '#2ecc71',
+    shadowColor: colors.success,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 6,
@@ -343,10 +340,10 @@ const styles = StyleSheet.create({
   },
   loginLinkText: {
     fontSize: 15,
-    color: '#7f8c8d',
+    color: colors.muted,
   },
   loginLinkBold: {
-    color: '#3498db',
+    color: colors.primary,
     fontWeight: '600',
   },
 });

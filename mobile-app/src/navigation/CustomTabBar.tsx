@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Modal, Pressable } from 'react-native';
+import { colors, fonts } from '../theme';
+import { Frise } from '../components/Zellige';
 
 interface Props {
   roles: string[];
@@ -68,6 +70,7 @@ const CustomTabBar: React.FC<Props> = ({
           <Text style={styles.menuBtnText}>⋯</Text>
         </TouchableOpacity>
       </View>
+      <Frise height={12} />
 
       {/* Sidebar */}
       <Modal
@@ -118,7 +121,7 @@ const CustomTabBar: React.FC<Props> = ({
 const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
-    backgroundColor: '#2c3e50',
+    backgroundColor: colors.ink,
     paddingTop: 10,
     paddingBottom: 12,
     paddingHorizontal: 16,
@@ -156,7 +159,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   tabTextActive: {
-    color: '#fff',
+    color: colors.ivory,
   },
   tabDisabled: {
     opacity: 0.4,
@@ -204,16 +207,15 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.25,
     shadowRadius: 8,
   },
-  sidebarTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#2c3e50',
+  sidebarTitle: { fontFamily: fonts.title,
+    fontSize: 20,
+    color: colors.ink,
     paddingHorizontal: 20,
     paddingBottom: 16,
   },
   divider: {
     height: 1,
-    backgroundColor: '#ecf0f1',
+    backgroundColor: colors.sandDark,
     marginVertical: 8,
   },
   sidebarItem: {
@@ -234,10 +236,10 @@ const styles = StyleSheet.create({
   sidebarLabel: {
     fontSize: 15,
     fontWeight: '500',
-    color: '#2c3e50',
+    color: colors.ink,
   },
   sidebarLabelDanger: {
-    color: '#e74c3c',
+    color: colors.danger,
   },
 });
 

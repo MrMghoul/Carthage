@@ -14,6 +14,7 @@ import {
 import { showAlert } from '../alert';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiFetch } from '../api';
+import { colors, fonts } from '../theme';
 
 interface Product {
   id: number;
@@ -145,7 +146,7 @@ const EditProductScreen: React.FC<EditProductScreenProps> = ({ navigation }) => 
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
             <View style={styles.field}>
               <Text style={styles.label}>Nom *</Text>
-              <TextInput style={styles.input} value={name} onChangeText={setName} placeholderTextColor="#aaa" />
+              <TextInput style={styles.input} value={name} onChangeText={setName} placeholderTextColor={colors.placeholder} />
             </View>
 
             <View style={styles.field}>
@@ -156,7 +157,7 @@ const EditProductScreen: React.FC<EditProductScreenProps> = ({ navigation }) => 
                 onChangeText={setDescription}
                 multiline
                 numberOfLines={3}
-                placeholderTextColor="#aaa"
+                placeholderTextColor={colors.placeholder}
               />
             </View>
 
@@ -167,7 +168,7 @@ const EditProductScreen: React.FC<EditProductScreenProps> = ({ navigation }) => 
                 value={price}
                 onChangeText={setPrice}
                 keyboardType="decimal-pad"
-                placeholderTextColor="#aaa"
+                placeholderTextColor={colors.placeholder}
               />
             </View>
 
@@ -230,7 +231,7 @@ const EditProductScreen: React.FC<EditProductScreenProps> = ({ navigation }) => 
       </View>
 
       {loadingList ? (
-        <ActivityIndicator style={{ marginTop: 40 }} size="large" color="#3498db" />
+        <ActivityIndicator style={{ marginTop: 40 }} size="large" color={colors.primary} />
       ) : (
         <FlatList
           data={products}
@@ -254,17 +255,17 @@ const EditProductScreen: React.FC<EditProductScreenProps> = ({ navigation }) => 
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f8f9fa' },
+  container: { flex: 1, backgroundColor: colors.sand },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 20,
     paddingVertical: 15,
-    backgroundColor: '#2c3e50',
+    backgroundColor: colors.ink,
   },
   backBtn: { color: 'white', fontSize: 16, width: 60 },
-  title: { fontSize: 18, fontWeight: 'bold', color: 'white' },
+  title: { fontFamily: fonts.title, fontSize: 22, color: 'white' },
   list: { padding: 16 },
   productRow: {
     backgroundColor: 'white',
@@ -280,24 +281,26 @@ const styles = StyleSheet.create({
     shadowRadius: 3,
   },
   productInfo: { flex: 1 },
-  productName: { fontSize: 16, fontWeight: '600', color: '#2c3e50' },
-  productMeta: { fontSize: 13, color: '#7f8c8d', marginTop: 3 },
-  chevron: { fontSize: 22, color: '#bdc3c7' },
+  productName: { fontSize: 16, fontWeight: '600', color: colors.ink },
+  productMeta: { fontSize: 13, color: colors.muted, marginTop: 3 },
+  chevron: { fontSize: 22, color: colors.disabled },
   content: { padding: 24, paddingBottom: 40 },
   field: { marginBottom: 22 },
-  label: { fontSize: 14, fontWeight: '600', color: '#2c3e50', marginBottom: 8 },
+  label: { fontSize: 14, fontWeight: '600', color: colors.ink, marginBottom: 8 },
   input: {
     backgroundColor: 'white',
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 14,
     fontSize: 16,
-    color: '#2c3e50',
+    color: colors.ink,
     elevation: 2,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.08,
     shadowRadius: 3,
+    borderWidth: 1,
+    borderColor: colors.sandDark,
   },
   inputMultiline: { minHeight: 90, textAlignVertical: 'top' },
   categoryRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
@@ -310,16 +313,16 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
     elevation: 2,
   },
-  catBtnActive: { borderColor: '#3498db', backgroundColor: '#ebf5fb' },
-  catText: { fontSize: 14, fontWeight: '600', color: '#7f8c8d' },
-  catTextActive: { color: '#3498db' },
+  catBtnActive: { borderColor: colors.primary, backgroundColor: colors.primaryLight },
+  catText: { fontSize: 14, fontWeight: '600', color: colors.muted },
+  catTextActive: { color: colors.primary },
   toggleBtn: { borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
-  toggleOn: { backgroundColor: '#d5f5e3' },
-  toggleOff: { backgroundColor: '#fadbd8' },
-  toggleText: { fontSize: 15, fontWeight: '600', color: '#2c3e50' },
-  errorText: { color: '#e74c3c', fontSize: 14, marginBottom: 16, textAlign: 'center' },
+  toggleOn: { backgroundColor: colors.successLight },
+  toggleOff: { backgroundColor: colors.dangerLight },
+  toggleText: { fontSize: 15, fontWeight: '600', color: colors.ink },
+  errorText: { color: colors.danger, fontSize: 14, marginBottom: 16, textAlign: 'center' },
   saveBtn: {
-    backgroundColor: '#3498db',
+    backgroundColor: colors.primary,
     borderRadius: 12,
     paddingVertical: 16,
     alignItems: 'center',
@@ -329,12 +332,12 @@ const styles = StyleSheet.create({
   btnDisabled: { opacity: 0.7 },
   saveBtnText: { color: 'white', fontSize: 17, fontWeight: 'bold' },
   deleteBtn: {
-    backgroundColor: '#fadbd8',
+    backgroundColor: colors.dangerLight,
     borderRadius: 12,
     paddingVertical: 14,
     alignItems: 'center',
   },
-  deleteBtnText: { color: '#e74c3c', fontSize: 15, fontWeight: '600' },
+  deleteBtnText: { color: colors.danger, fontSize: 15, fontWeight: '600' },
 });
 
 export default EditProductScreen;

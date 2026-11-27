@@ -12,6 +12,7 @@ import {
 import { showAlert } from '../alert';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiFetch } from '../api';
+import { colors, fonts } from '../theme';
 
 interface MenuItem {
   id: number;
@@ -240,17 +241,17 @@ const MenuScreen: React.FC<MenuScreenProps> = ({ navigation, route }) => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f8f9fa' },
+  container: { flex: 1, backgroundColor: colors.sand },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 20,
     paddingVertical: 15,
-    backgroundColor: '#3498db',
+    backgroundColor: colors.primary,
   },
   backButton: { color: 'white', fontSize: 16 },
-  title: { fontSize: 18, fontWeight: 'bold', color: 'white' },
+  title: { fontFamily: fonts.title, fontSize: 22, color: 'white' },
   categories: {
     flexDirection: 'row',
     backgroundColor: 'white',
@@ -262,8 +263,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 15,
     alignItems: 'center',
   },
-  selectedCategory: { backgroundColor: '#3498db' },
-  categoryText: { fontSize: 14, color: '#7f8c8d', fontWeight: '600' },
+  selectedCategory: { backgroundColor: colors.primary },
+  categoryText: { fontSize: 14, color: colors.muted, fontWeight: '600' },
   selectedCategoryText: { color: 'white' },
   menuList: { flex: 1 },
   menuItem: {
@@ -281,11 +282,11 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   menuItemContent: { flex: 1, marginRight: 10 },
-  itemName: { fontSize: 17, fontWeight: 'bold', color: '#2c3e50', marginBottom: 4 },
-  itemDescription: { fontSize: 13, color: '#7f8c8d', marginBottom: 6 },
-  itemPrice: { fontSize: 16, fontWeight: 'bold', color: '#2c3e50' },
+  itemName: { fontSize: 17, fontWeight: 'bold', color: colors.ink, marginBottom: 4 },
+  itemDescription: { fontSize: 13, color: colors.muted, marginBottom: 6 },
+  itemPrice: { fontSize: 16, fontWeight: 'bold', color: colors.ink },
   addButton: {
-    backgroundColor: '#2ecc71',
+    backgroundColor: colors.success,
     width: 40,
     height: 40,
     borderRadius: 20,
@@ -293,14 +294,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   addButtonText: { color: 'white', fontSize: 22, fontWeight: 'bold' },
-  emptyCart: { fontSize: 16, color: '#7f8c8d', textAlign: 'center', marginTop: 50 },
+  emptyCart: { fontSize: 16, color: colors.muted, textAlign: 'center', marginTop: 50 },
   // Barre sticky
   stickyBar: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: '#2c3e50',
+    backgroundColor: colors.ink,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 20,
@@ -314,7 +315,7 @@ const styles = StyleSheet.create({
   stickyLeft: { flex: 1 },
   stickyCount: { color: 'rgba(255,255,255,0.75)', fontSize: 13 },
   stickyTotal: { color: 'white', fontSize: 20, fontWeight: 'bold', marginHorizontal: 16 },
-  stickyArrow: { color: '#2ecc71', fontSize: 13, fontWeight: '700' },
+  stickyArrow: { color: colors.success, fontSize: 13, fontWeight: '700' },
   // Modal recap
   modalBackdrop: {
     flex: 1,
@@ -335,24 +336,24 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 18,
     borderBottomWidth: 1,
-    borderBottomColor: '#ecf0f1',
+    borderBottomColor: colors.sandDark,
   },
-  modalTitle: { fontSize: 18, fontWeight: 'bold', color: '#2c3e50' },
-  modalClose: { fontSize: 20, color: '#7f8c8d', padding: 4 },
+  modalTitle: { fontFamily: fonts.title, fontSize: 22, color: colors.ink },
+  modalClose: { fontSize: 20, color: colors.muted, padding: 4 },
   recapList: { paddingHorizontal: 16, paddingTop: 8 },
   recapRow: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
+    borderBottomColor: colors.sandDeep,
   },
   recapInfo: { flex: 1 },
-  recapName: { fontSize: 15, fontWeight: '600', color: '#2c3e50' },
-  recapPrice: { fontSize: 12, color: '#7f8c8d', marginTop: 2 },
+  recapName: { fontSize: 15, fontWeight: '600', color: colors.ink },
+  recapPrice: { fontSize: 12, color: colors.muted, marginTop: 2 },
   recapQty: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 12, gap: 8 },
   qtyBtn: {
-    backgroundColor: '#3498db',
+    backgroundColor: colors.primary,
     width: 28,
     height: 28,
     borderRadius: 14,
@@ -360,8 +361,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   qtyBtnText: { color: 'white', fontSize: 16, fontWeight: 'bold' },
-  qtyValue: { fontSize: 16, fontWeight: 'bold', color: '#2c3e50', minWidth: 24, textAlign: 'center' },
-  recapSubtotal: { fontSize: 15, fontWeight: 'bold', color: '#2c3e50', minWidth: 64, textAlign: 'right' },
+  qtyValue: { fontSize: 16, fontWeight: 'bold', color: colors.ink, minWidth: 24, textAlign: 'center' },
+  recapSubtotal: { fontSize: 15, fontWeight: 'bold', color: colors.ink, minWidth: 64, textAlign: 'right' },
   modalFooter: {
     paddingHorizontal: 20,
     paddingTop: 16,
@@ -371,10 +372,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 16,
   },
-  totalLabel: { fontSize: 18, fontWeight: 'bold', color: '#2c3e50' },
-  totalValue: { fontSize: 22, fontWeight: 'bold', color: '#2c3e50' },
+  totalLabel: { fontSize: 18, fontWeight: 'bold', color: colors.ink },
+  totalValue: { fontSize: 22, fontWeight: 'bold', color: colors.ink },
   validateBtn: {
-    backgroundColor: '#2ecc71',
+    backgroundColor: colors.success,
     borderRadius: 14,
     paddingVertical: 16,
     alignItems: 'center',

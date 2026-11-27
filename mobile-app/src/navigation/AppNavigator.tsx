@@ -18,6 +18,7 @@ import ManageTablesScreen from '../screens/ManageTablesScreen';
 import { UserProvider, useUser } from '../context/UserContext';
 import CustomTabBar from './CustomTabBar';
 import { setUnauthorizedHandler } from '../api';
+import { colors } from '../theme';
 
 const Stack = createStackNavigator();
 
@@ -46,7 +47,7 @@ const MainLayout: React.FC<{ navigation: any }> = ({ navigation }) => {
   }, [navigation, setUser]);
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: '#2c3e50' }} edges={['top', 'bottom']}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.ink }} edges={['top', 'bottom']}>
       <CustomTabBar
         roles={roles}
         activeTab={activeTab}
@@ -75,7 +76,7 @@ const AppNavigator: React.FC = () => {
           initialRouteName="Login"
           screenOptions={{
             headerShown: false,
-            cardStyle: { backgroundColor: '#f8f9fa' },
+            cardStyle: { backgroundColor: colors.sand },
           }}
         >
           <Stack.Screen name="Login" component={LoginScreen} />

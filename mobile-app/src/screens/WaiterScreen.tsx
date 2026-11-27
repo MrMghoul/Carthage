@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { showAlert } from '../alert';
 import { apiFetch } from '../api';
+import { colors, fonts } from '../theme';
 
 interface Table {
   id: number;
@@ -60,10 +61,10 @@ const WaiterScreen: React.FC<WaiterScreenProps> = ({ navigation }) => {
 
   const getTableStatusColor = (status: string) => {
     switch (status) {
-      case 'libre': return '#2ecc71';
-      case 'occupée': return '#e74c3c';
-      case 'en_attente': return '#f39c12';
-      default: return '#95a5a6';
+      case 'libre': return colors.success;
+      case 'occupée': return colors.danger;
+      case 'en_attente': return colors.warning;
+      default: return colors.mutedLight;
     }
   };
 
@@ -114,7 +115,7 @@ const WaiterScreen: React.FC<WaiterScreenProps> = ({ navigation }) => {
         <Text style={styles.sectionTitle}>Tables du restaurant</Text>
 
         {loading ? (
-          <ActivityIndicator size="large" color="#3498db" style={{ marginTop: 40 }} />
+          <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: 40 }} />
         ) : (
           <FlatList
             data={tables}
@@ -123,7 +124,7 @@ const WaiterScreen: React.FC<WaiterScreenProps> = ({ navigation }) => {
             style={styles.tablesList}
             contentContainerStyle={styles.tablesContainer}
             ListEmptyComponent={
-              <Text style={{ textAlign: 'center', color: '#7f8c8d', marginTop: 40 }}>
+              <Text style={{ textAlign: 'center', color: colors.muted, marginTop: 40 }}>
                 Aucune table configurée.
               </Text>
             }
@@ -137,7 +138,7 @@ const WaiterScreen: React.FC<WaiterScreenProps> = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: colors.sand,
   },
   header: {
     flexDirection: 'row',
@@ -145,11 +146,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 20,
     paddingVertical: 15,
-    backgroundColor: '#3498db',
+    backgroundColor: colors.primary,
   },
-  title: {
-    fontSize: 20,
-    fontWeight: 'bold',
+  title: { fontFamily: fonts.title,
+    fontSize: 24,
     color: 'white',
   },
   logoutButton: {
@@ -166,10 +166,9 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: 20,
   },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#2c3e50',
+  sectionTitle: { fontFamily: fonts.title,
+    fontSize: 22,
+    color: colors.ink,
     marginBottom: 15,
   },
   tablesList: {
@@ -202,7 +201,7 @@ const styles = StyleSheet.create({
   tableNumber: {
     fontSize: 17,
     fontWeight: 'bold',
-    color: '#2c3e50',
+    color: colors.ink,
     marginLeft: 10,
   },
   statusIcon: {
@@ -217,7 +216,7 @@ const styles = StyleSheet.create({
   total: {
     fontSize: 15,
     fontWeight: 'bold',
-    color: '#2c3e50',
+    color: colors.ink,
     minWidth: 70,
     textAlign: 'right',
   },

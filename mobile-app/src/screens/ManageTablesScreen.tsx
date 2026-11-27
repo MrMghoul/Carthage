@@ -14,6 +14,7 @@ import {
 import { showAlert } from '../alert';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiFetch } from '../api';
+import { colors, fonts } from '../theme';
 
 interface Table {
   id: number;
@@ -127,7 +128,7 @@ const ManageTablesScreen: React.FC<ManageTablesScreenProps> = ({ navigation }) =
       </View>
 
       {loading ? (
-        <ActivityIndicator style={{ marginTop: 40 }} size="large" color="#3498db" />
+        <ActivityIndicator style={{ marginTop: 40 }} size="large" color={colors.primary} />
       ) : (
         <FlatList
           data={tables}
@@ -170,7 +171,7 @@ const ManageTablesScreen: React.FC<ManageTablesScreenProps> = ({ navigation }) =
             <TextInput
               style={styles.input}
               placeholder="ex: T7, Terrasse 2, Bar3"
-              placeholderTextColor="#aaa"
+              placeholderTextColor={colors.placeholder}
               value={number}
               onChangeText={setNumber}
               autoCapitalize="characters"
@@ -180,7 +181,7 @@ const ManageTablesScreen: React.FC<ManageTablesScreenProps> = ({ navigation }) =
             <TextInput
               style={styles.input}
               placeholder="4"
-              placeholderTextColor="#aaa"
+              placeholderTextColor={colors.placeholder}
               value={capacity}
               onChangeText={setCapacity}
               keyboardType="number-pad"
@@ -211,26 +212,26 @@ const ManageTablesScreen: React.FC<ManageTablesScreenProps> = ({ navigation }) =
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f8f9fa' },
+  container: { flex: 1, backgroundColor: colors.sand },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 20,
     paddingVertical: 15,
-    backgroundColor: '#2c3e50',
+    backgroundColor: colors.ink,
   },
   backBtn: { color: 'white', fontSize: 16 },
-  title: { fontSize: 18, fontWeight: 'bold', color: 'white' },
+  title: { fontFamily: fonts.title, fontSize: 22, color: 'white' },
   addBtn: {
-    backgroundColor: '#2ecc71',
+    backgroundColor: colors.success,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 8,
   },
   addBtnText: { color: 'white', fontWeight: '700', fontSize: 13 },
   list: { padding: 16 },
-  empty: { textAlign: 'center', color: '#7f8c8d', marginTop: 40, fontSize: 15 },
+  empty: { textAlign: 'center', color: colors.muted, marginTop: 40, fontSize: 15 },
   row: {
     backgroundColor: 'white',
     borderRadius: 12,
@@ -245,17 +246,17 @@ const styles = StyleSheet.create({
     shadowRadius: 3,
   },
   rowInfo: { flex: 1 },
-  rowNumber: { fontSize: 17, fontWeight: '700', color: '#2c3e50' },
-  rowCapacity: { fontSize: 13, color: '#7f8c8d', marginTop: 3 },
+  rowNumber: { fontSize: 17, fontWeight: '700', color: colors.ink },
+  rowCapacity: { fontSize: 13, color: colors.muted, marginTop: 3 },
   rowActions: { flexDirection: 'row', gap: 8 },
   editBtn: {
-    backgroundColor: '#ebf5fb',
+    backgroundColor: colors.primaryLight,
     padding: 8,
     borderRadius: 8,
   },
   editBtnText: { fontSize: 18 },
   deleteBtn: {
-    backgroundColor: '#fadbd8',
+    backgroundColor: colors.dangerLight,
     padding: 8,
     borderRadius: 8,
   },
@@ -272,43 +273,42 @@ const styles = StyleSheet.create({
     padding: 24,
     paddingBottom: 34,
   },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#2c3e50',
+  modalTitle: { fontFamily: fonts.title,
+    fontSize: 22,
+    color: colors.ink,
     marginBottom: 20,
     textAlign: 'center',
   },
   fieldLabel: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#2c3e50',
+    color: colors.ink,
     marginBottom: 8,
   },
   input: {
-    backgroundColor: '#f8f9fa',
+    backgroundColor: colors.sand,
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 13,
     fontSize: 16,
-    color: '#2c3e50',
+    color: colors.ink,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#ecf0f1',
+    borderColor: colors.sandDark,
   },
-  errorText: { color: '#e74c3c', fontSize: 13, marginBottom: 12, textAlign: 'center' },
+  errorText: { color: colors.danger, fontSize: 13, marginBottom: 12, textAlign: 'center' },
   modalActions: { flexDirection: 'row', gap: 12, marginTop: 4 },
   cancelBtn: {
     flex: 1,
-    backgroundColor: '#ecf0f1',
+    backgroundColor: colors.sandDark,
     borderRadius: 12,
     paddingVertical: 14,
     alignItems: 'center',
   },
-  cancelBtnText: { fontSize: 15, fontWeight: '600', color: '#7f8c8d' },
+  cancelBtnText: { fontSize: 15, fontWeight: '600', color: colors.muted },
   saveBtn: {
     flex: 1,
-    backgroundColor: '#3498db',
+    backgroundColor: colors.primary,
     borderRadius: 12,
     paddingVertical: 14,
     alignItems: 'center',

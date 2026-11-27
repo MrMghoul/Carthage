@@ -9,6 +9,7 @@ import {
 import { showAlert } from '../alert';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiFetch } from '../api';
+import { colors, fonts } from '../theme';
 
 interface OrderItem {
   id: number;
@@ -82,10 +83,10 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
 
   const getStatusColor = (status: string) => {
     switch (status) {
-      case 'en_attente': return '#e74c3c';
-      case 'en_cours': return '#f39c12';
-      case 'terminé': return '#2ecc71';
-      default: return '#95a5a6';
+      case 'en_attente': return colors.danger;
+      case 'en_cours': return colors.warning;
+      case 'terminé': return colors.success;
+      default: return colors.mutedLight;
     }
   };
 
@@ -184,7 +185,7 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
         <Text style={styles.sectionTitle}>Plats commandés ({orderItems.length})</Text>
         
         {orderItems.length === 0 ? (
-          <Text style={{ textAlign: 'center', marginVertical: 20, color: '#7f8c8d' }}>
+          <Text style={{ textAlign: 'center', marginVertical: 20, color: colors.muted }}>
             Aucune commande en cours pour cette table
           </Text>
         ) : (
@@ -230,7 +231,7 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: colors.sand,
   },
   header: {
     flexDirection: 'row',
@@ -238,15 +239,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 20,
     paddingVertical: 15,
-    backgroundColor: '#3498db',
+    backgroundColor: colors.primary,
   },
   backButton: {
     color: 'white',
     fontSize: 16,
   },
-  title: {
-    fontSize: 18,
-    fontWeight: 'bold',
+  title: { fontFamily: fonts.title,
+    fontSize: 22,
     color: 'white',
   },
   placeholder: {
@@ -256,10 +256,9 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: 20,
   },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#2c3e50',
+  sectionTitle: { fontFamily: fonts.title,
+    fontSize: 22,
+    color: colors.ink,
     marginBottom: 15,
   },
   orderList: {
@@ -290,13 +289,13 @@ const styles = StyleSheet.create({
   itemName: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#2c3e50',
+    color: colors.ink,
     flex: 1,
   },
   itemPrice: {
     fontSize: 16,
     fontWeight: 'bold',
-    color: '#2c3e50',
+    color: colors.ink,
   },
   itemStatus: {
     flexDirection: 'row',
@@ -329,28 +328,28 @@ const styles = StyleSheet.create({
   },
   billLabel: {
     fontSize: 16,
-    color: '#7f8c8d',
+    color: colors.muted,
   },
   billValue: {
     fontSize: 16,
-    color: '#2c3e50',
+    color: colors.ink,
     fontWeight: '600',
   },
   totalRow: {
     borderTopWidth: 1,
-    borderTopColor: '#ecf0f1',
+    borderTopColor: colors.sandDark,
     marginTop: 10,
     paddingTop: 15,
   },
   totalLabel: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#2c3e50',
+    color: colors.ink,
   },
   totalValue: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#2c3e50',
+    color: colors.ink,
   },
   buttonContainer: {
     gap: 15,
@@ -361,7 +360,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   addButton: {
-    backgroundColor: '#3498db',
+    backgroundColor: colors.primary,
   },
   addButtonText: {
     color: 'white',
@@ -369,7 +368,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   payButton: {
-    backgroundColor: '#2ecc71',
+    backgroundColor: colors.success,
   },
   payButtonText: {
     color: 'white',
