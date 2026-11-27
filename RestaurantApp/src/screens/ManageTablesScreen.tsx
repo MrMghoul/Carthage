@@ -13,7 +13,7 @@ import {
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { API_URL } from '../config';
+import { apiFetch } from '../api';
 
 interface Table {
   id: number;
@@ -43,7 +43,7 @@ const ManageTablesScreen: React.FC<ManageTablesScreenProps> = ({ navigation }) =
 
   const fetchTables = () => {
     setLoading(true);
-    fetch(`${API_URL}/api/tables`)
+    apiFetch(`/api/tables`)
       .then(res => res.json())
       .then(data => setTables(Array.isArray(data) ? data : []))
       .catch(() => {})
@@ -75,11 +75,11 @@ const ManageTablesScreen: React.FC<ManageTablesScreenProps> = ({ navigation }) =
     setSaving(true);
     try {
       const url = editingTable
-        ? `${API_URL}/api/tables/${editingTable.id}`
-        : `${API_URL}/api/tables`;
+        ? `/api/tables/${editingTable.id}`
+        : `/api/tables`;
       const method = editingTable ? 'PUT' : 'POST';
 
-      const response = await fetch(url, {
+      const response = await apiFetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ number: number.trim(), capacity: cap }),
@@ -106,7 +106,7 @@ const ManageTablesScreen: React.FC<ManageTablesScreenProps> = ({ navigation }) =
         {
           text: 'Supprimer', style: 'destructive',
           onPress: async () => {
-            await fetch(`${API_URL}/api/tables/${table.id}`, { method: 'DELETE' });
+            await apiFetch(`/api/tables/${table.id}`, { method: 'DELETE' });
             fetchTables();
           },
         },

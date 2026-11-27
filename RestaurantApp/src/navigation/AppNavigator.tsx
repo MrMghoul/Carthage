@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
@@ -17,6 +17,7 @@ import EditProductScreen from '../screens/EditProductScreen';
 import ManageTablesScreen from '../screens/ManageTablesScreen';
 import { UserProvider, useUser } from '../context/UserContext';
 import CustomTabBar from './CustomTabBar';
+import { setUnauthorizedHandler } from '../api';
 
 const Stack = createStackNavigator();
 
@@ -34,6 +35,15 @@ const MainLayout: React.FC<{ navigation: any }> = ({ navigation }) => {
     setUser(null);
     navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
   };
+
+  // Si le serveur refuse le jeton (session expirée), retour à l'écran de connexion
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      setUser(null);
+      navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [navigation, setUser]);
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: '#2c3e50' }} edges={['top', 'bottom']}>

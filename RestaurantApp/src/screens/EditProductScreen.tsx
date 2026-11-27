@@ -13,7 +13,7 @@ import {
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { API_URL } from '../config';
+import { apiFetch } from '../api';
 
 interface Product {
   id: number;
@@ -50,7 +50,7 @@ const EditProductScreen: React.FC<EditProductScreenProps> = ({ navigation }) => 
 
   const fetchProducts = () => {
     setLoadingList(true);
-    fetch(`${API_URL}/api/menu`)
+    apiFetch(`/api/menu`)
       .then(res => res.json())
       .then(data => setProducts(
         Array.isArray(data)
@@ -81,7 +81,7 @@ const EditProductScreen: React.FC<EditProductScreenProps> = ({ navigation }) => 
 
     setSaving(true);
     try {
-      const response = await fetch(`${API_URL}/api/menu/${selected.id}`, {
+      const response = await apiFetch(`/api/menu/${selected.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -117,7 +117,7 @@ const EditProductScreen: React.FC<EditProductScreenProps> = ({ navigation }) => 
           text: 'Supprimer', style: 'destructive',
           onPress: async () => {
             try {
-              await fetch(`${API_URL}/api/menu/${selected.id}`, { method: 'DELETE' });
+              await apiFetch(`/api/menu/${selected.id}`, { method: 'DELETE' });
               setSelected(null);
               fetchProducts();
             } catch {

@@ -11,7 +11,7 @@ import {
   ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { API_URL } from '../config';
+import { apiFetch } from '../api';
 
 interface MenuItem {
   id: number;
@@ -43,7 +43,7 @@ const MenuScreen: React.FC<MenuScreenProps> = ({ navigation, route }) => {
   const [validating, setValidating] = useState(false);
 
   useEffect(() => {
-    fetch(`${API_URL}/api/menu`)
+    apiFetch(`/api/menu`)
       .then(res => res.json())
       .then(data => setMenuItems(
         Array.isArray(data)
@@ -93,7 +93,7 @@ const MenuScreen: React.FC<MenuScreenProps> = ({ navigation, route }) => {
     if (cart.length === 0) return;
     setValidating(true);
     try {
-      const response = await fetch(`${API_URL}/api/orders`, {
+      const response = await apiFetch(`/api/orders`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

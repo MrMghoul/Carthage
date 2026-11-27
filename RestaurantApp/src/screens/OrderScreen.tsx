@@ -8,7 +8,7 @@ import {
   Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { API_URL } from '../config';
+import { apiFetch } from '../api';
 
 interface OrderItem {
   id: number;
@@ -33,13 +33,13 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
     
     const fetchOrderItems = async () => {
       try {
-        const url = `${API_URL}/api/orders/table/${tableId}`;
+        const url = `/api/orders/table/${tableId}`;
         console.log("🚀 Appel API:", url);
         
         console.log("⏳ Avant fetch...");
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 15000);
-        const response = await fetch(url, { signal: controller.signal });
+        const response = await apiFetch(url, { signal: controller.signal });
         clearTimeout(timeout);
         console.log("✅ Fetch reçu!");
         console.log("📊 Statut réponse:", response.status, response.ok);
@@ -132,7 +132,7 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
   const completePayment = async () => {
     try {
       // Mettre à jour le statut de la commande à "payé"
-      const response = await fetch(`${API_URL}/api/orders/table/${tableId}/status`, {
+      const response = await apiFetch(`/api/orders/table/${tableId}/status`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: 'payé' })

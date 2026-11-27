@@ -6,6 +6,7 @@ import authRoutes from './routes/auth';
 import menuRoutes from './routes/menu';
 import tablesRoutes from './routes/tables';
 import ordersRoutes from './routes/orders';
+import { requireAuth } from './middleware/auth';
 
 dotenv.config();
 
@@ -21,11 +22,13 @@ app.use((req, _res, next) => {
   next();
 });
 
-// Routes
+// Routes publiques
 app.use('/api/auth', authRoutes);
-app.use('/api/menu', menuRoutes);
-app.use('/api/tables', tablesRoutes);
-app.use('/api/orders', ordersRoutes);
+
+// Routes protégées : un jeton de connexion valide est obligatoire
+app.use('/api/menu', requireAuth, menuRoutes);
+app.use('/api/tables', requireAuth, tablesRoutes);
+app.use('/api/orders', requireAuth, ordersRoutes);
 
 // Health check
 app.get('/api/health', (_req, res) => {

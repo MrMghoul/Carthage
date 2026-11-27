@@ -8,7 +8,7 @@ import {
   Alert,
   ActivityIndicator,
 } from 'react-native';
-import { API_URL } from '../config';
+import { apiFetch } from '../api';
 
 interface Table {
   id: number;
@@ -29,8 +29,8 @@ const WaiterScreen: React.FC<WaiterScreenProps> = ({ navigation }) => {
   const fetchTables = useCallback(() => {
     setLoading(true);
     Promise.all([
-      fetch(`${API_URL}/api/tables`).then(r => r.json()),
-      fetch(`${API_URL}/api/orders/all`).then(r => r.json()),
+      apiFetch(`/api/tables`).then(r => r.json()),
+      apiFetch(`/api/orders/all`).then(r => r.json()),
     ])
       .then(([tablesData, ordersData]) => {
         if (Array.isArray(tablesData)) {

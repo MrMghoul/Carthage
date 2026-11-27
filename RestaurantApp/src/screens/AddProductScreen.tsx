@@ -12,7 +12,7 @@ import {
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { API_URL } from '../config';
+import { apiFetch } from '../api';
 
 interface AddProductScreenProps {
   navigation: any;
@@ -43,7 +43,7 @@ const AddProductScreen: React.FC<AddProductScreenProps> = ({ navigation }) => {
 
     setLoading(true);
     try {
-      const response = await fetch(`${API_URL}/api/menu`, {
+      const response = await apiFetch(`/api/menu`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
