@@ -19,4 +19,3 @@ EXPOSE 3000
 
 # Démarrer
 CMD ["npm", "start"]
-CMD ["npm", "start"]

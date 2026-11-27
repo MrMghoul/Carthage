@@ -70,7 +70,7 @@ const MainLayout: React.FC<{ navigation: any }> = ({ navigation }) => {
 const AppNavigator: React.FC = () => {
   return (
     <UserProvider>
-      <NavigationContainer>
+      <NavigationContainer documentTitle={{ formatter: () => 'Carthage' }}>
         <Stack.Navigator
           initialRouteName="Login"
           screenOptions={{
