@@ -1,0 +1,386 @@
+import React, { useState, useEffect } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  FlatList,
+  Modal,
+  ActivityIndicator,
+  Alert,
+  ScrollView,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { API_URL } from '../config';
+
+interface MenuItem {
+  id: number;
+  name: string;
+  description: string;
+  price: number;
+  category: string;
+  available?: boolean;
+}
+
+interface CartItem extends MenuItem {
+  quantity: number;
+  specialInstructions?: string;
+}
+
+interface MenuScreenProps {
+  navigation: any;
+  route: any;
+}
+
+const MenuScreen: React.FC<MenuScreenProps> = ({ navigation, route }) => {
+  const { tableId, tableNumber } = route.params;
+  
+  const [selectedCategory, setSelectedCategory] = useState<string>('plats');
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [showRecap, setShowRecap] = useState(false);
+  const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [validating, setValidating] = useState(false);
+
+  useEffect(() => {
+    fetch(`${API_URL}/api/menu`)
+      .then(res => res.json())
+      .then(data => setMenuItems(
+        Array.isArray(data)
+          ? data.map((item: any) => ({ ...item, price: parseFloat(item.price) }))
+          : []
+      ))
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, []);
+
+  const categories = ['autres', 'plats', 'desserts', 'boissons'];
+
+  const filteredItems = menuItems.filter(item => item.category === selectedCategory);
+
+  const addToCart = (item: MenuItem) => {
+    setCart(prevCart => {
+      const existingItem = prevCart.find(cartItem => cartItem.id === item.id);
+      if (existingItem) {
+        return prevCart.map(cartItem =>
+          cartItem.id === item.id
+            ? { ...cartItem, quantity: cartItem.quantity + 1 }
+            : cartItem
+        );
+      } else {
+        return [...prevCart, { ...item, quantity: 1 }];
+      }
+    });
+  };
+
+  const removeFromCart = (itemId: number) => {
+    setCart(prevCart => {
+      return prevCart.map(item =>
+        item.id === itemId
+          ? { ...item, quantity: Math.max(0, item.quantity - 1) }
+          : item
+      ).filter(item => item.quantity > 0);
+    });
+  };
+
+  const getTotalPrice = () => {
+    return cart.reduce((total, item) => total + (item.price * item.quantity), 0);
+  };
+
+  const getTotalItems = () => cart.reduce((sum, item) => sum + item.quantity, 0);
+
+  const handleValidate = async () => {
+    if (cart.length === 0) return;
+    setValidating(true);
+    try {
+      const response = await fetch(`${API_URL}/api/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tableId,
+          items: cart.map(item => ({
+            id: item.id,
+            name: item.name,
+            price: item.price,
+            quantity: item.quantity,
+          })),
+        }),
+      });
+      if (!response.ok) throw new Error();
+      setShowRecap(false);
+      Alert.alert(
+        '✅ Commande envoyée',
+        `Table ${tableNumber} — ${getTotalPrice().toFixed(2)} €`,
+        [{ text: 'OK', onPress: () => navigation.goBack() }]
+      );
+    } catch {
+      Alert.alert('Erreur', 'Impossible de sauvegarder la commande.');
+    } finally {
+      setValidating(false);
+    }
+  };
+
+  const renderMenuItem = ({ item }: { item: MenuItem }) => (
+    <TouchableOpacity style={styles.menuItem} onPress={() => addToCart(item)}>
+      <View style={styles.menuItemContent}>
+        <Text style={styles.itemName}>{item.name}</Text>
+        <Text style={styles.itemDescription}>{item.description}</Text>
+        <Text style={styles.itemPrice}>{item.price.toFixed(2)} €</Text>
+      </View>
+      <TouchableOpacity style={styles.addButton} onPress={() => addToCart(item)}>
+        <Text style={styles.addButtonText}>+</Text>
+      </TouchableOpacity>
+    </TouchableOpacity>
+  );
+
+  return (
+    <SafeAreaView style={styles.container}>
+      {/* Header */}
+      <View style={styles.header}>
+        <TouchableOpacity onPress={() => navigation.goBack()}>
+          <Text style={styles.backButton}>← Retour</Text>
+        </TouchableOpacity>
+        <Text style={styles.title}>Table {tableNumber}</Text>
+        <View style={{ width: 60 }} />
+      </View>
+
+      {/* Catégories */}
+      <View style={styles.categories}>
+        {categories.map(category => (
+          <TouchableOpacity
+            key={category}
+            style={[styles.categoryButton, selectedCategory === category && styles.selectedCategory]}
+            onPress={() => setSelectedCategory(category)}
+          >
+            <Text style={[styles.categoryText, selectedCategory === category && styles.selectedCategoryText]}>
+              {category.charAt(0).toUpperCase() + category.slice(1)}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      {/* Liste produits */}
+      <FlatList
+        data={filteredItems}
+        renderItem={renderMenuItem}
+        keyExtractor={(item) => item.id.toString()}
+        style={styles.menuList}
+        contentContainerStyle={{ padding: 12, paddingBottom: cart.length > 0 ? 90 : 12 }}
+        ListEmptyComponent={
+          loading
+            ? <Text style={styles.emptyCart}>Chargement...</Text>
+            : <Text style={styles.emptyCart}>Aucun produit dans cette catégorie</Text>
+        }
+      />
+
+      {/* Barre sticky total */}
+      {cart.length > 0 && (
+        <TouchableOpacity style={styles.stickyBar} onPress={() => setShowRecap(true)} activeOpacity={0.85}>
+          <View style={styles.stickyLeft}>
+            <Text style={styles.stickyCount}>{getTotalItems()} article{getTotalItems() > 1 ? 's' : ''}</Text>
+          </View>
+          <Text style={styles.stickyTotal}>{getTotalPrice().toFixed(2)} €</Text>
+          <Text style={styles.stickyArrow}>▲ Récap</Text>
+        </TouchableOpacity>
+      )}
+
+      {/* Modal récap */}
+      <Modal visible={showRecap} transparent animationType="slide" onRequestClose={() => setShowRecap(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Récap — Table {tableNumber}</Text>
+              <TouchableOpacity onPress={() => setShowRecap(false)}>
+                <Text style={styles.modalClose}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={styles.recapList} showsVerticalScrollIndicator={false}>
+              {cart.map(item => (
+                <View key={item.id} style={styles.recapRow}>
+                  <View style={styles.recapInfo}>
+                    <Text style={styles.recapName}>{item.name}</Text>
+                    <Text style={styles.recapPrice}>{item.price.toFixed(2)} € / unité</Text>
+                  </View>
+                  <View style={styles.recapQty}>
+                    <TouchableOpacity style={styles.qtyBtn} onPress={() => removeFromCart(item.id)}>
+                      <Text style={styles.qtyBtnText}>-</Text>
+                    </TouchableOpacity>
+                    <Text style={styles.qtyValue}>{item.quantity}</Text>
+                    <TouchableOpacity style={styles.qtyBtn} onPress={() => addToCart(item)}>
+                      <Text style={styles.qtyBtnText}>+</Text>
+                    </TouchableOpacity>
+                  </View>
+                  <Text style={styles.recapSubtotal}>{(item.price * item.quantity).toFixed(2)} €</Text>
+                </View>
+              ))}
+            </ScrollView>
+
+            <View style={styles.modalFooter}>
+              <View style={styles.totalRow}>
+                <Text style={styles.totalLabel}>Total</Text>
+                <Text style={styles.totalValue}>{getTotalPrice().toFixed(2)} €</Text>
+              </View>
+              <TouchableOpacity
+                style={[styles.validateBtn, validating && { opacity: 0.7 }]}
+                onPress={handleValidate}
+                disabled={validating}
+              >
+                {validating
+                  ? <ActivityIndicator color="white" />
+                  : <Text style={styles.validateBtnText}>✅ Valider la commande</Text>
+                }
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </SafeAreaView>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#f8f9fa' },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 15,
+    backgroundColor: '#3498db',
+  },
+  backButton: { color: 'white', fontSize: 16 },
+  title: { fontSize: 18, fontWeight: 'bold', color: 'white' },
+  categories: {
+    flexDirection: 'row',
+    backgroundColor: 'white',
+    paddingVertical: 10,
+  },
+  categoryButton: {
+    flex: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 15,
+    alignItems: 'center',
+  },
+  selectedCategory: { backgroundColor: '#3498db' },
+  categoryText: { fontSize: 14, color: '#7f8c8d', fontWeight: '600' },
+  selectedCategoryText: { color: 'white' },
+  menuList: { flex: 1 },
+  menuItem: {
+    backgroundColor: 'white',
+    borderRadius: 12,
+    padding: 15,
+    marginBottom: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  menuItemContent: { flex: 1, marginRight: 10 },
+  itemName: { fontSize: 17, fontWeight: 'bold', color: '#2c3e50', marginBottom: 4 },
+  itemDescription: { fontSize: 13, color: '#7f8c8d', marginBottom: 6 },
+  itemPrice: { fontSize: 16, fontWeight: 'bold', color: '#2c3e50' },
+  addButton: {
+    backgroundColor: '#2ecc71',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  addButtonText: { color: 'white', fontSize: 22, fontWeight: 'bold' },
+  emptyCart: { fontSize: 16, color: '#7f8c8d', textAlign: 'center', marginTop: 50 },
+  // Barre sticky
+  stickyBar: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: '#2c3e50',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    elevation: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -3 },
+    shadowOpacity: 0.3,
+    shadowRadius: 6,
+  },
+  stickyLeft: { flex: 1 },
+  stickyCount: { color: 'rgba(255,255,255,0.75)', fontSize: 13 },
+  stickyTotal: { color: 'white', fontSize: 20, fontWeight: 'bold', marginHorizontal: 16 },
+  stickyArrow: { color: '#2ecc71', fontSize: 13, fontWeight: '700' },
+  // Modal recap
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'flex-end',
+  },
+  modalCard: {
+    backgroundColor: 'white',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    maxHeight: '80%',
+    paddingBottom: 20,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 18,
+    borderBottomWidth: 1,
+    borderBottomColor: '#ecf0f1',
+  },
+  modalTitle: { fontSize: 18, fontWeight: 'bold', color: '#2c3e50' },
+  modalClose: { fontSize: 20, color: '#7f8c8d', padding: 4 },
+  recapList: { paddingHorizontal: 16, paddingTop: 8 },
+  recapRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0f0f0',
+  },
+  recapInfo: { flex: 1 },
+  recapName: { fontSize: 15, fontWeight: '600', color: '#2c3e50' },
+  recapPrice: { fontSize: 12, color: '#7f8c8d', marginTop: 2 },
+  recapQty: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 12, gap: 8 },
+  qtyBtn: {
+    backgroundColor: '#3498db',
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  qtyBtnText: { color: 'white', fontSize: 16, fontWeight: 'bold' },
+  qtyValue: { fontSize: 16, fontWeight: 'bold', color: '#2c3e50', minWidth: 24, textAlign: 'center' },
+  recapSubtotal: { fontSize: 15, fontWeight: 'bold', color: '#2c3e50', minWidth: 64, textAlign: 'right' },
+  modalFooter: {
+    paddingHorizontal: 20,
+    paddingTop: 16,
+  },
+  totalRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
+  totalLabel: { fontSize: 18, fontWeight: 'bold', color: '#2c3e50' },
+  totalValue: { fontSize: 22, fontWeight: 'bold', color: '#2c3e50' },
+  validateBtn: {
+    backgroundColor: '#2ecc71',
+    borderRadius: 14,
+    paddingVertical: 16,
+    alignItems: 'center',
+    elevation: 4,
+  },
+  validateBtnText: { color: 'white', fontSize: 17, fontWeight: 'bold' },
+});
+
+export default MenuScreen;

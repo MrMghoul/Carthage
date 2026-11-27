@@ -1,0 +1,14 @@
+{
+  "expo": {
+    "name": "RestaurantApp",
+    "slug": "restaurant-app",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "extra": {
+      "apiUrl": "https://carthage.onrender.com",
+      "eas": {
+        "projectId": "a3be47f9-0360-4592-ab49-dad33b7e6cc2"
+      }
+    }
+  }
+}
