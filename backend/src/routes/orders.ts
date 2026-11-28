@@ -14,7 +14,7 @@ const orderWithPayments = async (db: Pool | PoolClient, order: any) => {
   const [items, payments] = await Promise.all([
     db.query('SELECT * FROM order_items WHERE order_id = $1 ORDER BY id', [order.id]),
     db.query(
-      'SELECT id, amount, created_at FROM payments WHERE order_id = $1 ORDER BY created_at, id',
+      'SELECT id, amount, description, created_at FROM payments WHERE order_id = $1 ORDER BY created_at, id',
       [order.id]
     ),
   ]);
@@ -153,13 +153,33 @@ router.get('/table/:tableId', requireRole('serveur'), async (req: Request, res: 
   }
 });
 
-// POST /api/orders/table/:tableId/payments — Encaisser une partie de l'addition
-// (montant libre : chaque personne paie sa part). La table est libérée quand tout est payé.
+// POST /api/orders/table/:tableId/payments — Encaisser une partie de l'addition.
+// Deux façons :
+//   { amount: 20 }                              montant libre
+//   { items: [{ id: <ligne>, quantity: 1 }] }   plats précis : le montant vient des prix en base
+// La table est libérée quand tout est payé.
 router.post('/table/:tableId/payments', requireRole('serveur'), async (req: Request, res: Response) => {
   const tableId = parseId(req.params.tableId);
-  const amount = parsePrice(req.body?.amount);
   if (!tableId) return res.status(400).json({ error: 'Identifiant invalide' });
-  if (amount === null || amount <= 0) {
+
+  // Plats sélectionnés (id de ligne de commande → nombre à encaisser)
+  const rawItems = req.body?.items;
+  const byItem = new Map<number, number>();
+  if (rawItems !== undefined) {
+    if (!Array.isArray(rawItems) || rawItems.length === 0 || rawItems.length > 100) {
+      return res.status(400).json({ error: 'Sélectionnez au moins un plat' });
+    }
+    for (const item of rawItems) {
+      const id = parseId(item?.id);
+      const quantity = Number(item?.quantity);
+      if (!id || !Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY) {
+        return res.status(400).json({ error: 'Plat ou quantité invalide' });
+      }
+      byItem.set(id, (byItem.get(id) ?? 0) + quantity);
+    }
+  }
+  let amount = byItem.size > 0 ? 0 : parsePrice(req.body?.amount);
+  if (byItem.size === 0 && (amount === null || amount <= 0)) {
     return res.status(400).json({ error: 'Montant invalide' });
   }
 
@@ -179,33 +199,74 @@ router.post('/table/:tableId/payments', requireRole('serveur'), async (req: Requ
     }
     const order = orderResult.rows[0];
 
+    // Paiement par plats : vérifie chaque ligne et calcule le montant à partir des prix enregistrés
+    let description: string | null = null;
+    if (byItem.size > 0) {
+      const lines = await client.query(
+        `SELECT id, name, price, quantity, paid_quantity FROM order_items
+         WHERE order_id = $1 AND id = ANY($2::int[])`,
+        [order.id, [...byItem.keys()]]
+      );
+      if (lines.rows.length !== byItem.size) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: "Un plat sélectionné n'est pas sur cette table, rechargez" });
+      }
+      let cents = 0;
+      const labels: string[] = [];
+      for (const line of lines.rows) {
+        const qty = byItem.get(line.id)!;
+        const unpaid = line.quantity - line.paid_quantity;
+        if (qty > unpaid) {
+          await client.query('ROLLBACK');
+          return res.status(400).json({
+            error:
+              unpaid <= 0
+                ? `« ${line.name} » est déjà payé, rechargez`
+                : `Il ne reste que ${unpaid} « ${line.name} » à payer`,
+          });
+        }
+        cents += toCents(line.price) * qty;
+        labels.push(`${qty}x ${line.name}`);
+      }
+      amount = cents / 100;
+      description = labels.join(', ').slice(0, 500);
+    }
+    const amountCents = toCents(amount!);
+
     const paidResult = await client.query(
       'SELECT COALESCE(SUM(amount), 0) AS paid FROM payments WHERE order_id = $1',
       [order.id]
     );
     const remaining = toCents(order.total) - toCents(paidResult.rows[0].paid);
-    if (toCents(amount) > remaining) {
+    if (amountCents > remaining) {
       await client.query('ROLLBACK');
       return res.status(400).json({
         error: `Le montant dépasse le reste à payer (${(remaining / 100).toFixed(2).replace('.', ',')} €)`,
       });
     }
 
+    for (const [id, qty] of byItem) {
+      await client.query(
+        'UPDATE order_items SET paid_quantity = paid_quantity + $1 WHERE id = $2',
+        [qty, id]
+      );
+    }
     await client.query(
-      'INSERT INTO payments (order_id, amount, created_by) VALUES ($1, $2, $3)',
-      [order.id, amount, res.locals.user.id]
+      'INSERT INTO payments (order_id, amount, description, created_by) VALUES ($1, $2, $3, $4)',
+      [order.id, amount, description, res.locals.user.id]
     );
 
     // Tout est payé : la commande est clôturée et la table libérée
-    const closed = toCents(amount) === remaining;
+    const closed = amountCents === remaining;
     if (closed) {
       await client.query(`UPDATE orders SET status = 'payé' WHERE id = $1`, [order.id]);
+      await client.query('UPDATE order_items SET paid_quantity = quantity WHERE order_id = $1', [order.id]);
     }
 
     const updated = await orderWithPayments(client, { ...order, status: closed ? 'payé' : order.status });
     await client.query('COMMIT');
     console.log(
-      `[ORDERS] Paiement de ${amount.toFixed(2)} € sur la commande #${order.id}` +
+      `[ORDERS] Paiement de ${(amountCents / 100).toFixed(2)} € sur la commande #${order.id}` +
         (closed ? ' — addition réglée' : ` — reste ${updated.remaining} €`)
     );
     return res.status(201).json({ ...updated, closed });

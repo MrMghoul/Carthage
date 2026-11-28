@@ -20,6 +20,7 @@ interface OrderItem {
   dishName: string;
   quantity: number;
   price: number;
+  paidQuantity: number; // exemplaires déjà payés « par plat »
   status: 'en_attente' | 'en_cours' | 'terminé';
 }
 
@@ -27,6 +28,7 @@ interface Payment {
   id: number;
   amount: number;
   time: string;
+  description: string | null; // ex. « 1x Couscous agneau » pour un paiement par plats
 }
 
 interface OrderScreenProps {
@@ -53,6 +55,8 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
   const [loading, setLoading] = useState(true);
   const [amountText, setAmountText] = useState('');
   const [paying, setPaying] = useState(false);
+  // Plats sélectionnés pour un paiement « par plat » : id de ligne → nombre d'exemplaires
+  const [selected, setSelected] = useState<Record<number, number>>({});
 
   const applyOrder = (data: any) => {
     if (!data || !Array.isArray(data.items)) {
@@ -69,6 +73,7 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
         dishName: item.name,
         quantity: parseInt(item.quantity, 10) || 1,
         price: parseFloat(item.price) || 0,
+        paidQuantity: parseInt(item.paid_quantity, 10) || 0,
         status: item.status || 'en_attente',
       }))
     );
@@ -77,11 +82,13 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
         id: p.id,
         amount: parseFloat(p.amount) || 0,
         time: new Date(p.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
+        description: p.description ?? null,
       }))
     );
     setTotal(parseFloat(data.total) || 0);
     setPaid(parseFloat(data.paid) || 0);
     setRemaining(parseFloat(data.remaining) || 0);
+    setSelected({});
   };
 
   const fetchOrder = useCallback(async () => {
@@ -135,13 +142,13 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
   };
 
   // Envoie un paiement au serveur
-  const pay = async (amount: number) => {
+  const pay = async (payment: { amount: number } | { items: { id: number; quantity: number }[] }) => {
     setPaying(true);
     try {
       const response = await apiFetch(`/api/orders/table/${tableId}/payments`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount }),
+        body: JSON.stringify(payment),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -176,7 +183,35 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
     }
     showAlert('Encaisser', `Encaisser ${euros(amount)} ?`, [
       { text: 'Annuler', style: 'cancel' },
-      { text: 'Encaisser', onPress: () => pay(amount) },
+      { text: 'Encaisser', onPress: () => pay({ amount }) },
+    ]);
+  };
+
+  // Toucher un plat : sélectionne un exemplaire de plus (jusqu'aux exemplaires non payés),
+  // puis revient à zéro
+  const toggleItem = (item: OrderItem) => {
+    const unpaid = item.quantity - item.paidQuantity;
+    if (unpaid <= 0 || remaining <= 0) return;
+    setSelected(prev => {
+      const next = (prev[item.id] ?? 0) + 1;
+      const copy = { ...prev };
+      if (next > unpaid) delete copy[item.id];
+      else copy[item.id] = next;
+      return copy;
+    });
+  };
+
+  const selectedLines = orderItems.filter(i => selected[i.id]);
+  const selectedTotal = selectedLines.reduce((sum, i) => sum + i.price * selected[i.id], 0);
+
+  const handlePaySelection = () => {
+    const recap = selectedLines.map(i => `${selected[i.id]}x ${i.dishName}`).join('\n');
+    showAlert('Encaisser ces plats', `${recap}\n\nTotal : ${euros(selectedTotal)}`, [
+      { text: 'Annuler', style: 'cancel' },
+      {
+        text: 'Encaisser',
+        onPress: () => pay({ items: selectedLines.map(i => ({ id: i.id, quantity: selected[i.id] })) }),
+      },
     ]);
   };
 
@@ -184,7 +219,7 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
   const handlePayRemaining = () => {
     showAlert('Encaisser le reste', `Encaisser ${euros(remaining)} et libérer la table ?`, [
       { text: 'Annuler', style: 'cancel' },
-      { text: 'Encaisser', onPress: () => pay(remaining) },
+      { text: 'Encaisser', onPress: () => pay({ amount: remaining }) },
     ]);
   };
 
@@ -230,22 +265,76 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
           ) : !hasOrder ? (
             <Text style={styles.empty}>Aucune commande en cours pour cette table</Text>
           ) : (
-            orderItems.map(item => (
-              <View key={item.id} style={[styles.orderItem, { borderLeftColor: getStatusColor(item.status) }]}>
-                <View style={styles.itemInfo}>
-                  <Text style={styles.itemName}>
-                    {item.quantity}x {item.dishName}
-                  </Text>
-                  <Text style={styles.itemPrice}>{euros(item.price * item.quantity)}</Text>
-                </View>
-                <View style={styles.itemStatus}>
-                  <Text style={styles.statusIcon}>{getStatusIcon(item.status)}</Text>
-                  <Text style={[styles.statusText, { color: getStatusColor(item.status) }]}>
-                    {getStatusText(item.status)}
-                  </Text>
-                </View>
-              </View>
-            ))
+            orderItems.map(item => {
+              const unpaid = item.quantity - item.paidQuantity;
+              const allPaid = unpaid <= 0;
+              const count = selected[item.id] ?? 0;
+              return (
+                <TouchableOpacity
+                  key={item.id}
+                  activeOpacity={allPaid ? 1 : 0.7}
+                  onPress={() => toggleItem(item)}
+                  disabled={allPaid}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    allPaid
+                      ? `${item.dishName}, payé`
+                      : `${item.dishName}, ${count} sélectionné sur ${unpaid} à payer`
+                  }
+                  style={[
+                    styles.orderItem,
+                    { borderLeftColor: allPaid ? colors.success : getStatusColor(item.status) },
+                    count > 0 && styles.orderItemSelected,
+                    allPaid && styles.orderItemPaid,
+                  ]}
+                >
+                  <View style={styles.itemInfo}>
+                    <Text style={[styles.itemName, allPaid && styles.itemNamePaid]}>
+                      {item.quantity}x {item.dishName}
+                    </Text>
+                    <Text style={[styles.itemPrice, allPaid && styles.itemNamePaid]}>
+                      {euros(item.price * item.quantity)}
+                    </Text>
+                  </View>
+                  <View style={styles.itemStatus}>
+                    {allPaid ? (
+                      <Text style={styles.paidBadge}>✓ Payé</Text>
+                    ) : (
+                      <>
+                        <Text style={styles.statusIcon}>{getStatusIcon(item.status)}</Text>
+                        <Text style={[styles.statusText, { color: getStatusColor(item.status) }]}>
+                          {getStatusText(item.status)}
+                        </Text>
+                        {item.paidQuantity > 0 && (
+                          <Text style={styles.partialBadge}>
+                            {item.paidQuantity} payé{item.paidQuantity > 1 ? 's' : ''}
+                          </Text>
+                        )}
+                        {count > 0 && (
+                          <Text style={styles.selectedBadge}>
+                            {count} sélectionné{count > 1 ? 's' : ''}
+                          </Text>
+                        )}
+                      </>
+                    )}
+                  </View>
+                </TouchableOpacity>
+              );
+            })
+          )}
+
+          {hasOrder && remaining > 0 && (
+            <Text style={styles.selectHint}>Touchez un plat pour l'encaisser à part.</Text>
+          )}
+
+          {selectedLines.length > 0 && (
+            <TouchableOpacity
+              style={[styles.button, styles.selectionButton, paying && styles.buttonDisabled]}
+              onPress={handlePaySelection}
+              disabled={paying}
+            >
+              <Text style={styles.payButtonText}>Encaisser la sélection ({euros(selectedTotal)})</Text>
+            </TouchableOpacity>
           )}
 
           {/* Addition */}
@@ -257,7 +346,7 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
             {payments.map((p, index) => (
               <View key={p.id} style={styles.billRow}>
                 <Text style={styles.paymentLabel}>
-                  Part {index + 1} · {p.time}
+                  {p.description ?? `Part ${index + 1}`} · {p.time}
                 </Text>
                 <Text style={styles.paymentValue}>− {euros(p.amount)}</Text>
               </View>
@@ -407,6 +496,45 @@ const styles = StyleSheet.create({
   itemStatus: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
+  },
+  orderItemSelected: {
+    borderWidth: 2,
+    borderColor: colors.primary,
+    backgroundColor: colors.primaryLight,
+  },
+  orderItemPaid: {
+    opacity: 0.6,
+  },
+  itemNamePaid: {
+    textDecorationLine: 'line-through',
+  },
+  paidBadge: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.success,
+  },
+  partialBadge: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.success,
+    marginLeft: 10,
+  },
+  selectedBadge: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.primary,
+    marginLeft: 10,
+  },
+  selectHint: {
+    fontSize: 14,
+    color: colors.muted,
+    textAlign: 'center',
+    marginTop: 2,
+    marginBottom: 10,
+  },
+  selectionButton: {
+    backgroundColor: colors.primary,
   },
   statusIcon: {
     fontSize: 16,

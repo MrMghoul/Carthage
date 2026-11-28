@@ -81,6 +81,11 @@ export const initDatabase = async (): Promise<void> => {
     );
   `);
 
+  // Paiement par plats : combien d'exemplaires de chaque ligne sont déjà payés,
+  // et ce qu'un paiement a réglé (ex. « 1x Couscous agneau »)
+  await pool.query(`ALTER TABLE order_items ADD COLUMN IF NOT EXISTS paid_quantity INT NOT NULL DEFAULT 0;`);
+  await pool.query(`ALTER TABLE payments ADD COLUMN IF NOT EXISTS description TEXT;`);
+
   console.log('Base de données initialisée');
 };
 
