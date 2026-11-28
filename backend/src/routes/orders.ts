@@ -1,15 +1,34 @@
 import { Router, Request, Response } from 'express';
 import pool from '../database';
+import { requireRole } from '../middleware/auth';
+import { parseId } from '../validate';
 
 const router = Router();
 
-// POST /api/orders — Ajouter des produits à la commande en cours d'une table
-// (la commande est créée si la table n'en a pas encore)
-router.post('/', async (req: Request, res: Response) => {
-  const { tableId, items } = req.body;
+const MAX_QUANTITY = 50;
+// Statuts qu'un membre du service peut donner à une commande
+const CLOSING_STATUSES = ['payé', 'annulé'];
 
-  if (!tableId || !Array.isArray(items) || items.length === 0) {
-    return res.status(400).json({ error: 'tableId et items requis' });
+// POST /api/orders — Ajouter des produits à la commande en cours d'une table
+// (la commande est créée si la table n'en a pas encore).
+// Le nom et le prix viennent du menu en base, jamais de l'app.
+router.post('/', requireRole('serveur'), async (req: Request, res: Response) => {
+  const tableId = parseId(req.body?.tableId);
+  const rawItems = req.body?.items;
+
+  if (!tableId || !Array.isArray(rawItems) || rawItems.length === 0 || rawItems.length > 100) {
+    return res.status(400).json({ error: 'Table et produits requis' });
+  }
+
+  // Regroupe les quantités par produit et vérifie chaque ligne
+  const quantities = new Map<number, number>();
+  for (const item of rawItems) {
+    const id = parseId(item?.id);
+    const quantity = Number(item?.quantity);
+    if (!id || !Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY) {
+      return res.status(400).json({ error: `Produit ou quantité invalide (1 à ${MAX_QUANTITY})` });
+    }
+    quantities.set(id, (quantities.get(id) ?? 0) + quantity);
   }
 
   const client = await pool.connect();
@@ -24,6 +43,16 @@ router.post('/', async (req: Request, res: Response) => {
       return res.status(404).json({ error: 'Table introuvable' });
     }
 
+    // Prix et noms officiels du menu
+    const menuResult = await client.query(
+      'SELECT id, name, price FROM menu_items WHERE id = ANY($1::int[]) AND available = TRUE',
+      [[...quantities.keys()]]
+    );
+    if (menuResult.rows.length !== quantities.size) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: "Un produit n'existe plus ou n'est plus disponible, rechargez le menu" });
+    }
+
     // Commande en cours de la table, sinon nouvelle commande
     const existing = await client.query(
       `SELECT * FROM orders WHERE table_id = $1 AND status = 'en_cours' ORDER BY created_at DESC LIMIT 1`,
@@ -34,21 +63,20 @@ router.post('/', async (req: Request, res: Response) => {
       ? (await client.query(`INSERT INTO orders (table_id, total) VALUES ($1, 0) RETURNING *`, [tableId])).rows[0]
       : existing.rows[0];
 
-    for (const item of items) {
-      const price = parseFloat(item.price);
-      const quantity = Number(item.quantity);
+    for (const product of menuResult.rows) {
+      const quantity = quantities.get(product.id)!;
       // Même produit au même prix déjà commandé : on augmente la quantité
       const updated = await client.query(
         `UPDATE order_items SET quantity = quantity + $1
          WHERE order_id = $2 AND menu_item_id = $3 AND price = $4
          RETURNING id`,
-        [quantity, order.id, item.id, price]
+        [quantity, order.id, product.id, product.price]
       );
       if (updated.rows.length === 0) {
         await client.query(
           `INSERT INTO order_items (order_id, menu_item_id, name, price, quantity)
            VALUES ($1, $2, $3, $4, $5)`,
-          [order.id, item.id, item.name, price, quantity]
+          [order.id, product.id, product.name, product.price, quantity]
         );
       }
     }
@@ -68,7 +96,7 @@ router.post('/', async (req: Request, res: Response) => {
     await client.query('COMMIT');
     const saved = totalResult.rows[0];
     console.log(
-      `[ORDERS] ✅ Commande #${saved.id} ${isNewOrder ? 'créée' : 'complétée'} pour table ${tableId} — Total: ${saved.total} €`
+      `[ORDERS] Commande #${saved.id} ${isNewOrder ? 'créée' : 'complétée'} pour la table ${tableId} — total ${saved.total} €`
     );
 
     return res.status(isNewOrder ? 201 : 200).json({ ...saved, items: itemsResult.rows, created: isNewOrder });
@@ -81,43 +109,34 @@ router.post('/', async (req: Request, res: Response) => {
   }
 });
 
-// GET /api/orders/table/:tableId — Commande active d'une table
-router.get('/table/:tableId', async (req: Request, res: Response) => {
-  const { tableId } = req.params;
-  console.log(`[ORDERS] 🔍 GET /table/${tableId} - Début de la requête`);
-  
+// GET /api/orders/table/:tableId — Commande en cours d'une table
+router.get('/table/:tableId', requireRole('serveur'), async (req: Request, res: Response) => {
+  const tableId = parseId(req.params.tableId);
+  if (!tableId) return res.status(400).json({ error: 'Identifiant invalide' });
+
   try {
-    console.log(`[ORDERS] 🔄 Requête DB : SELECT * FROM orders WHERE table_id = ${tableId} AND status = 'en_cours'`);
     const orderResult = await pool.query(
       `SELECT * FROM orders WHERE table_id = $1 AND status = 'en_cours' ORDER BY created_at DESC LIMIT 1`,
       [tableId]
     );
-    console.log(`[ORDERS] ✅ Résultat query orders:`, orderResult.rows.length, 'ligne(s)');
-    
     if (orderResult.rows.length === 0) {
-      console.log(`[ORDERS] ℹ️ Aucune commande trouvée, renvoi null`);
       return res.json(null);
     }
-    
+
     const order = orderResult.rows[0];
-    console.log(`[ORDERS] 🔄 Requête DB : SELECT * FROM order_items WHERE order_id = ${order.id}`);
-    
     const itemsResult = await pool.query(
-      `SELECT * FROM order_items WHERE order_id = $1`,
+      `SELECT * FROM order_items WHERE order_id = $1 ORDER BY id`,
       [order.id]
     );
-    console.log(`[ORDERS] ✅ Résultat query items:`, itemsResult.rows.length, 'ligne(s)');
-    console.log(`[ORDERS] 📤 Envoi de la réponse`);
-    
     return res.json({ ...order, items: itemsResult.rows });
   } catch (error) {
-    console.error('[ORDERS] ❌ Erreur GET table:', error);
+    console.error('[ORDERS] Erreur GET table:', error);
     return res.status(500).json({ error: 'Erreur serveur' });
   }
 });
 
-// GET /api/orders/all — Toutes les commandes en cours (pour la cuisine)
-router.get('/all', async (_req: Request, res: Response) => {
+// GET /api/orders/all — Toutes les commandes en cours (cuisine, et état des tables pour le service)
+router.get('/all', requireRole('serveur', 'cuisine'), async (_req: Request, res: Response) => {
   try {
     const result = await pool.query(`
       SELECT o.*, t.number AS table_number,
@@ -138,48 +157,42 @@ router.get('/all', async (_req: Request, res: Response) => {
   }
 });
 
-// PUT /api/orders/table/:tableId/status — Marquer la commande d'une table comme payée
-router.put('/table/:tableId/status', async (req: Request, res: Response) => {
-  const { tableId } = req.params;
-  const { status } = req.body;
-
-  console.log(`[ORDERS] 📝 PUT /table/${tableId}/status — Mise à jour statut: ${status}`);
+// PUT /api/orders/table/:tableId/status — Clôturer la commande en cours d'une table (payée ou annulée)
+router.put('/table/:tableId/status', requireRole('serveur'), async (req: Request, res: Response) => {
+  const tableId = parseId(req.params.tableId);
+  const status = req.body?.status;
+  if (!tableId) return res.status(400).json({ error: 'Identifiant invalide' });
+  if (!CLOSING_STATUSES.includes(status)) {
+    return res.status(400).json({ error: 'Statut invalide' });
+  }
 
   try {
-    // Trouver la commande active de la table
-    const orderResult = await pool.query(
-      `SELECT id FROM orders WHERE table_id = $1 AND status != 'payé' ORDER BY created_at DESC LIMIT 1`,
-      [tableId]
-    );
-
-    if (orderResult.rows.length === 0) {
-      console.log(`[ORDERS] ℹ️ Aucune commande active trouvée`);
-      return res.status(404).json({ error: 'Aucune commande active' });
-    }
-
-    const orderId = orderResult.rows[0].id;
-    console.log(`[ORDERS] 🔄 Mise à jour commande #${orderId} au statut: ${status}`);
-
-    // Mettre à jour le statut
     const updateResult = await pool.query(
-      `UPDATE orders SET status = $1 WHERE id = $2 RETURNING *`,
-      [status, orderId]
+      `UPDATE orders SET status = $1
+       WHERE id = (
+         SELECT id FROM orders WHERE table_id = $2 AND status = 'en_cours'
+         ORDER BY created_at DESC LIMIT 1
+       )
+       RETURNING *`,
+      [status, tableId]
     );
-
-    console.log(`[ORDERS] ✅ Commande #${orderId} marquée comme ${status}`);
+    if (updateResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Aucune commande en cours pour cette table' });
+    }
+    console.log(`[ORDERS] Commande #${updateResult.rows[0].id} : ${status}`);
     return res.json(updateResult.rows[0]);
   } catch (error) {
-    console.error('[ORDERS] ❌ Erreur PUT table/:tableId/status:', error);
+    console.error('[ORDERS] Erreur PUT table/:tableId/status:', error);
     return res.status(500).json({ error: 'Erreur serveur' });
   }
 });
 
-// PUT /api/orders/:id/status — Changer le statut (payé, annulé)
-router.put('/:id/status', async (req: Request, res: Response) => {
-  const { id } = req.params;
-  const { status } = req.body;
-  const validStatuses = ['en_cours', 'payé', 'annulé'];
-  if (!validStatuses.includes(status)) {
+// PUT /api/orders/:id/status — Changer le statut d'une commande
+router.put('/:id/status', requireRole('serveur'), async (req: Request, res: Response) => {
+  const id = parseId(req.params.id);
+  const status = req.body?.status;
+  if (!id) return res.status(400).json({ error: 'Identifiant invalide' });
+  if (![...CLOSING_STATUSES, 'en_cours'].includes(status)) {
     return res.status(400).json({ error: 'Statut invalide' });
   }
   try {

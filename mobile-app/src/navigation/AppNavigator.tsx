@@ -15,6 +15,7 @@ import OrderScreen from '../screens/OrderScreen';
 import AddProductScreen from '../screens/AddProductScreen';
 import EditProductScreen from '../screens/EditProductScreen';
 import ManageTablesScreen from '../screens/ManageTablesScreen';
+import ManageUsersScreen from '../screens/ManageUsersScreen';
 import { UserProvider, useUser } from '../context/UserContext';
 import CustomTabBar from './CustomTabBar';
 import { apiFetch, setUnauthorizedHandler } from '../api';
@@ -76,6 +77,8 @@ const MainLayout: React.FC<{ navigation: any }> = ({ navigation }) => {
         onAddProduct={() => navigation.navigate('AddProduct')}
         onEditProduct={() => navigation.navigate('EditProduct')}
         onManageTables={() => navigation.navigate('ManageTables')}
+        isAdmin={!!user?.is_admin}
+        onManageUsers={() => navigation.navigate('ManageUsers')}
       />
       <View style={{ flex: 1 }}>
         {activeTab === 'Serveur'
@@ -139,6 +142,11 @@ const RootNavigator: React.FC = () => {
           <Stack.Screen
             name="ManageTables"
             component={ManageTablesScreen}
+            options={{ presentation: 'modal' }}
+          />
+          <Stack.Screen
+            name="ManageUsers"
+            component={ManageUsersScreen}
             options={{ presentation: 'modal' }}
           />
         </Stack.Navigator>

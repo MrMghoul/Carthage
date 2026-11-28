@@ -31,8 +31,25 @@ L'URL du backend utilisée par l'app est dans `mobile-app/src/config.ts`.
 
 ## Sécurité
 
-Les routes `/api/menu`, `/api/tables` et `/api/orders` exigent un jeton de connexion
-(`Authorization: Bearer <token>`), obtenu via `/api/auth/login` ou `/api/auth/register`.
+- **Comptes** : l'inscription crée une demande ; un **gérant** doit la valider
+  (app : menu ⋯ › Gérer les comptes) avant la première connexion.
+- **Rôles** : Service (`serveur` en base) prend les commandes et encaisse ; Cuisine voit les
+  commandes ; le gérant gère en plus le menu, les tables et les comptes.
+- **Jetons** : routes protégées par `Authorization: Bearer <token>` (30 jours, renouvelé à
+  chaque ouverture via `/api/auth/me`). Le compte est relu en base à chaque requête :
+  un compte supprimé est déconnecté immédiatement.
+- **Clé `JWT_SECRET`** : longue valeur aléatoire obligatoire (le serveur refuse de démarrer
+  sinon), à définir dans `backend/.env` et dans les variables d'environnement Render.
+- **Prix** : toujours repris du menu en base, jamais de l'app.
+- **Connexion** : 8 essais ratés par compte (30 par adresse) bloquent 15 minutes.
+
+Nommer un gérant (le premier, ou un autre) :
+```
+cd backend
+npm run build
+npm run make-admin -- "Nom d'utilisateur"
+```
+
 Côté app, tous les appels passent par `apiFetch` (`mobile-app/src/api.ts`).
 
 ## Mettre en ligne la version web (Render, site statique)

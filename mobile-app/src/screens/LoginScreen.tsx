@@ -81,7 +81,7 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
               <Text style={styles.label}>Nom d'utilisateur</Text>
               <TextInput
                 style={styles.input}
-                placeholder="ex: serveur1"
+                placeholder="Votre nom d'utilisateur"
                 placeholderTextColor={colors.placeholder}
                 value={username}
                 onChangeText={setUsername}

@@ -5,7 +5,8 @@ dotenv.config();
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false },
+  // Vérifie le certificat du serveur de base de données (Neon)
+  ssl: { rejectUnauthorized: true },
 });
 
 export const initDatabase = async (): Promise<void> => {
@@ -19,6 +20,12 @@ export const initDatabase = async (): Promise<void> => {
       created_at TIMESTAMP DEFAULT NOW()
     );
   `);
+
+  // Validation des comptes par un gérant.
+  // Les comptes qui existaient avant restent validés ; les nouveaux sont en attente.
+  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS approved BOOLEAN NOT NULL DEFAULT TRUE;`);
+  await pool.query(`ALTER TABLE users ALTER COLUMN approved SET DEFAULT FALSE;`);
+  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin BOOLEAN NOT NULL DEFAULT FALSE;`);
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS menu_items (

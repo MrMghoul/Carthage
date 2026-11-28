@@ -12,16 +12,19 @@ interface Props {
   onAddProduct: () => void;
   onEditProduct: () => void;
   onManageTables: () => void;
+  isAdmin: boolean;
+  onManageUsers: () => void;
 }
 
 const CustomTabBar: React.FC<Props> = ({
-  roles, activeTab, onTabChange, username, onLogout, onAddProduct, onEditProduct, onManageTables
+  roles, activeTab, onTabChange, username, onLogout, onAddProduct, onEditProduct, onManageTables,
+  isAdmin, onManageUsers,
 }) => {
   const isDualRole = roles.includes('serveur') && roles.includes('cuisine');
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const getRoleLabel = (tab: string) =>
-    tab === 'Serveur' ? '🧑‍💼 Serveur' : '👨‍🍳 Cuisine';
+    tab === 'Serveur' ? '🛎️ Service' : '🍲 Cuisine';
 
   const tabs = [
     ...(roles.includes('serveur') ? ['Serveur'] : []),
@@ -84,25 +87,36 @@ const CustomTabBar: React.FC<Props> = ({
             <Text style={styles.sidebarTitle}>
               {username ? `👤 ${username}` : 'Menu'}
             </Text>
+            {isAdmin && <Text style={styles.sidebarRole}>Gérant</Text>}
 
             <View style={styles.divider} />
 
-            <TouchableOpacity style={styles.sidebarItem} onPress={() => handleAction(onAddProduct)}>
-              <Text style={styles.sidebarIcon}>➕</Text>
-              <Text style={styles.sidebarLabel}>Ajouter un produit</Text>
-            </TouchableOpacity>
+            {/* Gestion : réservée au gérant */}
+            {isAdmin && (
+              <>
+                <TouchableOpacity style={styles.sidebarItem} onPress={() => handleAction(onAddProduct)}>
+                  <Text style={styles.sidebarIcon}>➕</Text>
+                  <Text style={styles.sidebarLabel}>Ajouter un produit</Text>
+                </TouchableOpacity>
 
-            <TouchableOpacity style={styles.sidebarItem} onPress={() => handleAction(onEditProduct)}>
-              <Text style={styles.sidebarIcon}>✏️</Text>
-              <Text style={styles.sidebarLabel}>Modifier un produit</Text>
-            </TouchableOpacity>
+                <TouchableOpacity style={styles.sidebarItem} onPress={() => handleAction(onEditProduct)}>
+                  <Text style={styles.sidebarIcon}>✏️</Text>
+                  <Text style={styles.sidebarLabel}>Modifier un produit</Text>
+                </TouchableOpacity>
 
-            <TouchableOpacity style={styles.sidebarItem} onPress={() => handleAction(onManageTables)}>
-              <Text style={styles.sidebarIcon}>🪑</Text>
-              <Text style={styles.sidebarLabel}>Gérer les tables</Text>
-            </TouchableOpacity>
+                <TouchableOpacity style={styles.sidebarItem} onPress={() => handleAction(onManageTables)}>
+                  <Text style={styles.sidebarIcon}>🪑</Text>
+                  <Text style={styles.sidebarLabel}>Gérer les tables</Text>
+                </TouchableOpacity>
 
-            <View style={styles.divider} />
+                <TouchableOpacity style={styles.sidebarItem} onPress={() => handleAction(onManageUsers)}>
+                  <Text style={styles.sidebarIcon}>👥</Text>
+                  <Text style={styles.sidebarLabel}>Gérer les comptes</Text>
+                </TouchableOpacity>
+
+                <View style={styles.divider} />
+              </>
+            )}
 
             <TouchableOpacity
               style={[styles.sidebarItem, styles.sidebarItemDanger]}
@@ -212,6 +226,16 @@ const styles = StyleSheet.create({
     color: colors.ink,
     paddingHorizontal: 20,
     paddingBottom: 16,
+  },
+  sidebarRole: {
+    fontFamily: fonts.label,
+    fontSize: 11,
+    letterSpacing: 2,
+    textTransform: 'uppercase',
+    color: colors.primary,
+    paddingHorizontal: 20,
+    marginTop: -10,
+    paddingBottom: 14,
   },
   divider: {
     height: 1,

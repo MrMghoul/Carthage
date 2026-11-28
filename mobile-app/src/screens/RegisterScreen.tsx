@@ -11,9 +11,8 @@ import {
   ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_URL } from '../config';
-import { useUser } from '../context/UserContext';
+import { showAlert } from '../alert';
 import { colors } from '../theme';
 import CarthageBrand from '../components/CarthageBrand';
 import { Frise, TileBand } from '../components/Zellige';
@@ -23,7 +22,6 @@ interface RegisterScreenProps {
 }
 
 const RegisterScreen: React.FC<RegisterScreenProps> = ({ navigation }) => {
-  const { setUser } = useUser();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -59,8 +57,8 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ navigation }) => {
       return;
     }
 
-    if (password.length < 6) {
-      setError('Le mot de passe doit faire au moins 6 caractères');
+    if (password.length < 8) {
+      setError('Le mot de passe doit faire au moins 8 caractères');
       return;
     }
 
@@ -90,11 +88,12 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ navigation }) => {
         return;
       }
 
-      await AsyncStorage.setItem('token', data.token);
-      await AsyncStorage.setItem('user', JSON.stringify(data.user));
-      setUser(data.user);
-
-      navigation.reset({ index: 0, routes: [{ name: 'Main' }] });
+      // Le compte doit être validé par un gérant avant la première connexion
+      showAlert(
+        'Demande envoyée',
+        data.message || 'Un gérant doit valider votre compte avant votre première connexion.',
+        [{ text: 'OK', onPress: () => navigation.goBack() }]
+      );
     } catch {
       setError('Impossible de contacter le serveur. Vérifiez votre connexion.');
     } finally {
@@ -138,7 +137,7 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ navigation }) => {
               <Text style={styles.label}>Mot de passe</Text>
               <TextInput
                 style={styles.input}
-                placeholder="6 caractères minimum"
+                placeholder="8 caractères minimum"
                 placeholderTextColor={colors.placeholder}
                 value={password}
                 onChangeText={setPassword}
@@ -167,9 +166,9 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ navigation }) => {
                   style={[styles.roleOption, roles.serveur && styles.roleOptionSelected]}
                   onPress={() => toggleRole('serveur')}
                 >
-                  <Text style={styles.roleEmoji}>🧑‍💼</Text>
+                  <Text style={styles.roleEmoji}>🛎️</Text>
                   <Text style={[styles.roleText, roles.serveur && styles.roleTextSelected]}>
-                    Serveur
+                    Service
                   </Text>
                   <Text style={styles.checkmark}>{roles.serveur ? '✅' : '□'}</Text>
                 </TouchableOpacity>
@@ -178,7 +177,7 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ navigation }) => {
                   style={[styles.roleOption, roles.cuisine && styles.roleOptionSelected]}
                   onPress={() => toggleRole('cuisine')}
                 >
-                  <Text style={styles.roleEmoji}>👨‍🍳</Text>
+                  <Text style={styles.roleEmoji}>🍲</Text>
                   <Text style={[styles.roleText, roles.cuisine && styles.roleTextSelected]}>
                     Cuisine
                   </Text>
