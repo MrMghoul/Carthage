@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -17,7 +17,7 @@ import EditProductScreen from '../screens/EditProductScreen';
 import ManageTablesScreen from '../screens/ManageTablesScreen';
 import { UserProvider, useUser } from '../context/UserContext';
 import CustomTabBar from './CustomTabBar';
-import { setUnauthorizedHandler } from '../api';
+import { apiFetch, setUnauthorizedHandler } from '../api';
 import { colors } from '../theme';
 
 const Stack = createStackNavigator();
@@ -46,6 +46,25 @@ const MainLayout: React.FC<{ navigation: any }> = ({ navigation }) => {
     return () => setUnauthorizedHandler(null);
   }, [navigation, setUser]);
 
+  // À chaque ouverture : renouvelle le jeton pour rester connecté.
+  // Fait en arrière-plan pour ne pas attendre le réveil du serveur.
+  // Un jeton refusé (401) renvoie à la connexion via le gestionnaire ci-dessus.
+  useEffect(() => {
+    apiFetch('/api/auth/me')
+      .then(async res => {
+        if (!res.ok) return;
+        const data = await res.json();
+        await AsyncStorage.multiSet([
+          ['token', data.token],
+          ['user', JSON.stringify(data.user)],
+        ]);
+        setUser(data.user);
+      })
+      .catch(() => {
+        // Pas de réseau : on garde la session enregistrée
+      });
+  }, [setUser]);
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.ink }} edges={['top', 'bottom']}>
       <CustomTabBar
@@ -68,12 +87,23 @@ const MainLayout: React.FC<{ navigation: any }> = ({ navigation }) => {
   );
 };
 
-const AppNavigator: React.FC = () => {
+const RootNavigator: React.FC = () => {
+  const { user, ready } = useUser();
+
+  // Le temps de relire la session enregistrée sur l'appareil
+  if (!ready) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.sand, justifyContent: 'center' }}>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
+    );
+  }
+
   return (
-    <UserProvider>
       <NavigationContainer documentTitle={{ formatter: () => 'Carthage' }}>
         <Stack.Navigator
-          initialRouteName="Login"
+          // Déjà connecté : on ouvre directement l'app
+          initialRouteName={user ? 'Main' : 'Login'}
           screenOptions={{
             headerShown: false,
             cardStyle: { backgroundColor: colors.sand },
@@ -113,8 +143,13 @@ const AppNavigator: React.FC = () => {
           />
         </Stack.Navigator>
       </NavigationContainer>
-    </UserProvider>
   );
 };
+
+const AppNavigator: React.FC = () => (
+  <UserProvider>
+    <RootNavigator />
+  </UserProvider>
+);
 
 export default AppNavigator;

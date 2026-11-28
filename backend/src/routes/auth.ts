@@ -2,6 +2,11 @@ import { Router, Request, Response } from 'express';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import pool from '../database';
+import { requireAuth } from '../middleware/auth';
+
+// Durée de validité du jeton. Il est renouvelé à chaque ouverture de l'app
+// (GET /api/auth/me) : on reste connecté tant qu'on l'ouvre au moins une fois par mois.
+const TOKEN_LIFETIME = '30d';
 
 const router = Router();
 
@@ -63,7 +68,7 @@ router.post('/register', async (req: Request, res: Response) => {
     const token = jwt.sign(
       { id: newUser.id, username: newUser.username, roles: newUser.roles },
       process.env.JWT_SECRET as string,
-      { expiresIn: '24h' }
+      { expiresIn: TOKEN_LIFETIME }
     );
 
     console.log(`[REGISTER] ✅ Inscription réussie pour "${username}"`);
@@ -127,7 +132,7 @@ router.post('/login', async (req: Request, res: Response) => {
     const token = jwt.sign(
       { id: user.id, username: user.username, roles: user.roles },
       process.env.JWT_SECRET as string,
-      { expiresIn: '24h' }
+      { expiresIn: TOKEN_LIFETIME }
     );
 
     console.log(`[LOGIN] ✅ Connexion réussie pour "${username}" (rôles: ${user.roles})`);
@@ -144,6 +149,32 @@ router.post('/login', async (req: Request, res: Response) => {
   } catch (error) {
     console.error(`[LOGIN] 💥 Erreur serveur:`, error);
     return res.status(500).json({ error: 'Erreur serveur, réessayez plus tard' });
+  }
+});
+
+// GET /api/auth/me — Vérifie la session et renvoie un jeton renouvelé
+// (appelé par l'app à l'ouverture pour rester connecté)
+router.get('/me', requireAuth, async (_req: Request, res: Response) => {
+  try {
+    const result = await pool.query(
+      'SELECT id, username, roles FROM users WHERE id = $1',
+      [res.locals.user.id]
+    );
+    if (result.rows.length === 0) {
+      // Compte supprimé entre-temps
+      return res.status(401).json({ error: 'Compte introuvable, reconnectez-vous' });
+    }
+
+    const user = result.rows[0];
+    const token = jwt.sign(
+      { id: user.id, username: user.username, roles: user.roles },
+      process.env.JWT_SECRET as string,
+      { expiresIn: TOKEN_LIFETIME }
+    );
+    return res.json({ token, user });
+  } catch (error) {
+    console.error('[AUTH] Erreur GET /me:', error);
+    return res.status(500).json({ error: 'Erreur serveur' });
   }
 });
 

@@ -10,25 +10,32 @@ export interface User {
 interface UserContextType {
   user: User | null;
   setUser: (user: User | null) => void;
+  // false tant que la session enregistrée sur l'appareil n'a pas été relue
+  ready: boolean;
 }
 
 const UserContext = createContext<UserContextType>({
   user: null,
   setUser: () => {},
+  ready: false,
 });
 
 export const UserProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
+  const [ready, setReady] = useState(false);
 
-  // Recharge l'utilisateur depuis le stockage au démarrage (auto-login)
+  // Recharge la session enregistrée au démarrage (connexion automatique)
   useEffect(() => {
-    AsyncStorage.getItem('user').then(data => {
-      if (data) setUser(JSON.parse(data));
-    });
+    AsyncStorage.multiGet(['token', 'user'])
+      .then(([[, token], [, data]]) => {
+        if (token && data) setUser(JSON.parse(data));
+      })
+      .catch(() => {})
+      .finally(() => setReady(true));
   }, []);
 
   return (
-    <UserContext.Provider value={{ user, setUser }}>
+    <UserContext.Provider value={{ user, setUser, ready }}>
       {children}
     </UserContext.Provider>
   );
