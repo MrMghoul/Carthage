@@ -19,10 +19,21 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/favicon.png",
+      "name": "Carthage",
+      "shortName": "Carthage",
+      "lang": "fr",
+      "themeColor": "#14285A",
+      "backgroundColor": "#FBF8F0"
     },
     "plugins": [
       "expo-font"
-    ]
+    ],
+    "backgroundColor": "#FBF8F0",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#FBF8F0"
+    }
   }
 }

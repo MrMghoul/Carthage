@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Icône Carthage : carreaux bleus façon Nabeul (comme les boîtes) et médaillon central -->
+  <defs>
+    <g id="palm">
+      <path d="M48 2 C 39 8 39 19 48 27 C 57 19 57 8 48 2 Z" fill="#14285A"/>
+      <path d="M48 8 C 45 11 45 16 48 20 C 51 16 51 11 48 8 Z" fill="#FBF8F0"/>
+      <circle cx="48" cy="14" r="2" fill="#2F62B0"/>
+      <path d="M47 25 C 39 25 33 19 33 10" fill="none" stroke="#14285A" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M49 25 C 57 25 63 19 63 10" fill="none" stroke="#14285A" stroke-width="2.6" stroke-linecap="round"/>
+      <circle cx="33" cy="9" r="2.6" fill="#2F62B0"/>
+      <circle cx="63" cy="9" r="2.6" fill="#2F62B0"/>
+    </g>
+    <g id="diag">
+      <path d="M36 36 C 30 27 23 22 17 17" fill="none" stroke="#2F62B0" stroke-width="2.6" stroke-linecap="round"/>
+      <ellipse cx="27" cy="27" rx="8" ry="3.4" fill="#2F62B0" transform="rotate(45 27 27)"/>
+      <ellipse cx="27" cy="27" rx="6" ry="2.4" fill="#14285A" transform="rotate(-45 27 27)"/>
+    </g>
+    <g id="corner">
+      <circle r="16" fill="#14285A"/><circle r="9" fill="#FBF8F0"/><circle r="5" fill="#2F62B0"/>
+    </g>
+    <g id="tile">
+      <rect width="96" height="96" fill="#FBF8F0"/>
+      <g fill="#8DB2DE">
+        <circle cx="31" cy="15" r="3"/><circle cx="65" cy="15" r="3"/><circle cx="15" cy="31" r="3"/><circle cx="81" cy="31" r="3"/>
+        <circle cx="15" cy="65" r="3"/><circle cx="81" cy="65" r="3"/><circle cx="31" cy="81" r="3"/><circle cx="65" cy="81" r="3"/>
+      </g>
+      <use xlink:href="#diag"/><use xlink:href="#diag" transform="rotate(90 48 48)"/>
+      <use xlink:href="#diag" transform="rotate(180 48 48)"/><use xlink:href="#diag" transform="rotate(270 48 48)"/>
+      <use xlink:href="#palm"/><use xlink:href="#palm" transform="rotate(90 48 48)"/>
+      <use xlink:href="#palm" transform="rotate(180 48 48)"/><use xlink:href="#palm" transform="rotate(270 48 48)"/>
+      <g fill="#14285A">
+        <circle cx="63" cy="48" r="7"/><circle cx="58.6" cy="58.6" r="7"/><circle cx="48" cy="63" r="7"/><circle cx="37.4" cy="58.6" r="7"/>
+        <circle cx="33" cy="48" r="7"/><circle cx="37.4" cy="37.4" r="7"/><circle cx="48" cy="33" r="7"/><circle cx="58.6" cy="37.4" r="7"/>
+        <circle cx="48" cy="48" r="16"/>
+      </g>
+      <rect x="41" y="41" width="14" height="14" fill="#FBF8F0"/>
+      <rect x="41" y="41" width="14" height="14" fill="#FBF8F0" transform="rotate(45 48 48)"/>
+      <circle cx="48" cy="48" r="4" fill="#2F62B0"/>
+      <use xlink:href="#corner"/><use xlink:href="#corner" x="96"/><use xlink:href="#corner" y="96"/><use xlink:href="#corner" x="96" y="96"/>
+      <rect width="96" height="96" fill="none" stroke="#D3C8B3" stroke-width="2"/>
+    </g>
+    <pattern id="tiles" width="96" height="96" patternUnits="userSpaceOnUse" patternTransform="scale(2.6667)">
+      <use xlink:href="#tile"/>
+    </pattern>
+  </defs>
+
+  <rect width="1024" height="1024" fill="url(#tiles)"/>
+
+  <!-- Médaillon : double anneau marine comme le double cadre des boîtes -->
+  <circle cx="512" cy="512" r="330" fill="#14285A"/>
+  <circle cx="512" cy="512" r="314" fill="#FBF8F0"/>
+  <circle cx="512" cy="512" r="292" fill="none" stroke="#14285A" stroke-width="5"/>
+
+  <text x="512" y="438" text-anchor="middle" font-family="Amiri" font-weight="700" font-size="116" fill="#2F62B0">قرطاج</text>
+  <text x="512" y="590" text-anchor="middle" font-family="Cormorant Garamond" font-weight="700" font-size="142" fill="#14285A">Carthage</text>
+
+  <!-- Filet trait — losange — trait -->
+  <g transform="translate(392 616)">
+    <path d="M0 14 H96" stroke="#14285A" stroke-width="3"/>
+    <polygon points="120,2 132,14 120,26 108,14" fill="#14285A"/>
+    <circle cx="120" cy="14" r="4" fill="#FBF8F0"/>
+    <path d="M144 14 H240" stroke="#14285A" stroke-width="3"/>
+  </g>
+
+  <text x="512" y="728" text-anchor="middle" font-family="Cormorant Garamond" font-style="italic" font-weight="600" font-size="76" fill="#14285A">1968</text>
+</svg>
