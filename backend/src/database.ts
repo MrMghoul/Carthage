@@ -69,6 +69,18 @@ export const initDatabase = async (): Promise<void> => {
     );
   `);
 
+  // Paiements d'une commande : une addition peut être réglée en plusieurs fois
+  // (chaque personne paie sa part)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS payments (
+      id SERIAL PRIMARY KEY,
+      order_id INT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+      amount DECIMAL(10,2) NOT NULL CHECK (amount > 0),
+      created_by INT REFERENCES users(id) ON DELETE SET NULL,
+      created_at TIMESTAMP DEFAULT NOW()
+    );
+  `);
+
   console.log('Base de données initialisée');
 };
 

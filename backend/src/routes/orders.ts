@@ -1,9 +1,32 @@
 import { Router, Request, Response } from 'express';
+import { Pool, PoolClient } from 'pg';
 import pool from '../database';
 import { requireRole } from '../middleware/auth';
-import { parseId } from '../validate';
+import { parseId, parsePrice } from '../validate';
 
 const router = Router();
+
+// Montants en centimes pour éviter les erreurs d'arrondi (0,1 + 0,2…)
+const toCents = (value: string | number) => Math.round(Number(value) * 100);
+
+// Commande avec ses produits, ses paiements, le déjà payé et le reste à payer
+const orderWithPayments = async (db: Pool | PoolClient, order: any) => {
+  const [items, payments] = await Promise.all([
+    db.query('SELECT * FROM order_items WHERE order_id = $1 ORDER BY id', [order.id]),
+    db.query(
+      'SELECT id, amount, created_at FROM payments WHERE order_id = $1 ORDER BY created_at, id',
+      [order.id]
+    ),
+  ]);
+  const paidCents = payments.rows.reduce((sum, p) => sum + toCents(p.amount), 0);
+  return {
+    ...order,
+    items: items.rows,
+    payments: payments.rows,
+    paid: (paidCents / 100).toFixed(2),
+    remaining: (Math.max(0, toCents(order.total) - paidCents) / 100).toFixed(2),
+  };
+};
 
 const MAX_QUANTITY = 50;
 // Statuts qu'un membre du service peut donner à une commande
@@ -123,15 +146,75 @@ router.get('/table/:tableId', requireRole('serveur'), async (req: Request, res: 
       return res.json(null);
     }
 
-    const order = orderResult.rows[0];
-    const itemsResult = await pool.query(
-      `SELECT * FROM order_items WHERE order_id = $1 ORDER BY id`,
-      [order.id]
-    );
-    return res.json({ ...order, items: itemsResult.rows });
+    return res.json(await orderWithPayments(pool, orderResult.rows[0]));
   } catch (error) {
     console.error('[ORDERS] Erreur GET table:', error);
     return res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+// POST /api/orders/table/:tableId/payments — Encaisser une partie de l'addition
+// (montant libre : chaque personne paie sa part). La table est libérée quand tout est payé.
+router.post('/table/:tableId/payments', requireRole('serveur'), async (req: Request, res: Response) => {
+  const tableId = parseId(req.params.tableId);
+  const amount = parsePrice(req.body?.amount);
+  if (!tableId) return res.status(400).json({ error: 'Identifiant invalide' });
+  if (amount === null || amount <= 0) {
+    return res.status(400).json({ error: 'Montant invalide' });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    // Verrouille la commande : deux encaissements simultanés ne dépassent pas le total
+    const orderResult = await client.query(
+      `SELECT * FROM orders WHERE table_id = $1 AND status = 'en_cours'
+       ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,
+      [tableId]
+    );
+    if (orderResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Aucune commande en cours pour cette table' });
+    }
+    const order = orderResult.rows[0];
+
+    const paidResult = await client.query(
+      'SELECT COALESCE(SUM(amount), 0) AS paid FROM payments WHERE order_id = $1',
+      [order.id]
+    );
+    const remaining = toCents(order.total) - toCents(paidResult.rows[0].paid);
+    if (toCents(amount) > remaining) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({
+        error: `Le montant dépasse le reste à payer (${(remaining / 100).toFixed(2).replace('.', ',')} €)`,
+      });
+    }
+
+    await client.query(
+      'INSERT INTO payments (order_id, amount, created_by) VALUES ($1, $2, $3)',
+      [order.id, amount, res.locals.user.id]
+    );
+
+    // Tout est payé : la commande est clôturée et la table libérée
+    const closed = toCents(amount) === remaining;
+    if (closed) {
+      await client.query(`UPDATE orders SET status = 'payé' WHERE id = $1`, [order.id]);
+    }
+
+    const updated = await orderWithPayments(client, { ...order, status: closed ? 'payé' : order.status });
+    await client.query('COMMIT');
+    console.log(
+      `[ORDERS] Paiement de ${amount.toFixed(2)} € sur la commande #${order.id}` +
+        (closed ? ' — addition réglée' : ` — reste ${updated.remaining} €`)
+    );
+    return res.status(201).json({ ...updated, closed });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    console.error('[ORDERS] Erreur POST payments:', error);
+    return res.status(500).json({ error: 'Erreur serveur' });
+  } finally {
+    client.release();
   }
 });
 
