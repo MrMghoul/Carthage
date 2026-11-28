@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -29,10 +29,7 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
   
   const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
 
-  useEffect(() => {
-    console.log("📋 Table ID:", tableId);
-    
-    const fetchOrderItems = async () => {
+  const fetchOrderItems = useCallback(async () => {
       try {
         const url = `/api/orders/table/${tableId}`;
         console.log("🚀 Appel API:", url);
@@ -76,10 +73,15 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
         console.error('❌ Type d\'erreur:', error instanceof Error ? error.message : String(error));
         setOrderItems([]);
       }
-    };
-
-    fetchOrderItems();
   }, [tableId]);
+
+  // Recharge la commande à l'ouverture et à chaque retour sur l'écran
+  // (par exemple après avoir ajouté des produits depuis le menu)
+  useEffect(() => {
+    fetchOrderItems();
+    const unsubscribe = navigation.addListener?.('focus', fetchOrderItems);
+    return unsubscribe;
+  }, [fetchOrderItems, navigation]);
 
   const getStatusColor = (status: string) => {
     switch (status) {

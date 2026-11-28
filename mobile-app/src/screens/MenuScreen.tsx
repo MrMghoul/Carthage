@@ -108,10 +108,11 @@ const MenuScreen: React.FC<MenuScreenProps> = ({ navigation, route }) => {
         }),
       });
       if (!response.ok) throw new Error();
+      const saved = await response.json();
       setShowRecap(false);
       showAlert(
-        '✅ Commande envoyée',
-        `Table ${tableNumber} — ${getTotalPrice().toFixed(2)} €`,
+        saved.created ? '✅ Commande envoyée' : '✅ Produits ajoutés',
+        `Table ${tableNumber} — total ${parseFloat(saved.total).toFixed(2)} €`,
         [{ text: 'OK', onPress: () => navigation.goBack() }]
       );
     } catch {

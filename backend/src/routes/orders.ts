@@ -3,7 +3,8 @@ import pool from '../database';
 
 const router = Router();
 
-// POST /api/orders — Créer une commande avec ses items
+// POST /api/orders — Ajouter des produits à la commande en cours d'une table
+// (la commande est créée si la table n'en a pas encore)
 router.post('/', async (req: Request, res: Response) => {
   const { tableId, items } = req.body;
 
@@ -15,37 +16,62 @@ router.post('/', async (req: Request, res: Response) => {
   try {
     await client.query('BEGIN');
 
-    const total = items.reduce(
-      (sum: number, item: any) => sum + parseFloat(item.price) * item.quantity,
-      0
-    );
-
-    // Annuler les commandes en cours existantes pour cette table
-    await client.query(
-      `UPDATE orders SET status = 'annulé' WHERE table_id = $1 AND status = 'en_cours'`,
-      [tableId]
-    );
-
-    // Créer la nouvelle commande
-    const orderResult = await client.query(
-      `INSERT INTO orders (table_id, total) VALUES ($1, $2) RETURNING *`,
-      [tableId, total]
-    );
-    const order = orderResult.rows[0];
-
-    // Insérer les items
-    for (const item of items) {
-      await client.query(
-        `INSERT INTO order_items (order_id, menu_item_id, name, price, quantity)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [order.id, item.id, item.name, parseFloat(item.price), item.quantity]
-      );
+    // Verrouille la table : deux serveurs qui ajoutent en même temps
+    // ne créent pas deux commandes séparées
+    const tableResult = await client.query('SELECT id FROM tables WHERE id = $1 FOR UPDATE', [tableId]);
+    if (tableResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Table introuvable' });
     }
 
-    await client.query('COMMIT');
-    console.log(`[ORDERS] ✅ Commande #${order.id} créée pour table ${tableId} — Total: ${total} €`);
+    // Commande en cours de la table, sinon nouvelle commande
+    const existing = await client.query(
+      `SELECT * FROM orders WHERE table_id = $1 AND status = 'en_cours' ORDER BY created_at DESC LIMIT 1`,
+      [tableId]
+    );
+    const isNewOrder = existing.rows.length === 0;
+    const order = isNewOrder
+      ? (await client.query(`INSERT INTO orders (table_id, total) VALUES ($1, 0) RETURNING *`, [tableId])).rows[0]
+      : existing.rows[0];
 
-    return res.status(201).json({ ...order, items });
+    for (const item of items) {
+      const price = parseFloat(item.price);
+      const quantity = Number(item.quantity);
+      // Même produit au même prix déjà commandé : on augmente la quantité
+      const updated = await client.query(
+        `UPDATE order_items SET quantity = quantity + $1
+         WHERE order_id = $2 AND menu_item_id = $3 AND price = $4
+         RETURNING id`,
+        [quantity, order.id, item.id, price]
+      );
+      if (updated.rows.length === 0) {
+        await client.query(
+          `INSERT INTO order_items (order_id, menu_item_id, name, price, quantity)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [order.id, item.id, item.name, price, quantity]
+        );
+      }
+    }
+
+    // Recalcule le total à partir de tous les produits de la commande
+    const totalResult = await client.query(
+      `UPDATE orders SET total = (
+         SELECT COALESCE(SUM(price * quantity), 0) FROM order_items WHERE order_id = $1
+       ) WHERE id = $1 RETURNING *`,
+      [order.id]
+    );
+    const itemsResult = await client.query(
+      `SELECT * FROM order_items WHERE order_id = $1 ORDER BY id`,
+      [order.id]
+    );
+
+    await client.query('COMMIT');
+    const saved = totalResult.rows[0];
+    console.log(
+      `[ORDERS] ✅ Commande #${saved.id} ${isNewOrder ? 'créée' : 'complétée'} pour table ${tableId} — Total: ${saved.total} €`
+    );
+
+    return res.status(isNewOrder ? 201 : 200).json({ ...saved, items: itemsResult.rows, created: isNewOrder });
   } catch (error) {
     await client.query('ROLLBACK');
     console.error('[ORDERS] Erreur POST:', error);
