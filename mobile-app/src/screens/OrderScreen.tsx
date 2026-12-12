@@ -54,6 +54,8 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
   const [remaining, setRemaining] = useState(0);
   const [loading, setLoading] = useState(true);
   const [amountText, setAmountText] = useState('');
+  // Montant donné par le client (espèces), pour calculer la monnaie à rendre
+  const [givenText, setGivenText] = useState('');
   const [paying, setPaying] = useState(false);
   // Plats sélectionnés pour un paiement « par plat » : id de ligne → nombre d'exemplaires
   const [selected, setSelected] = useState<Record<number, number>>({});
@@ -142,7 +144,11 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
   };
 
   // Envoie un paiement au serveur
-  const pay = async (payment: { amount: number } | { items: { id: number; quantity: number }[] }) => {
+  // change : monnaie à rendre au client (null si aucun montant donné n'a été saisi)
+  const pay = async (
+    payment: { amount: number } | { items: { id: number; quantity: number }[] },
+    change: number | null = null
+  ) => {
     setPaying(true);
     try {
       const response = await apiFetch(`/api/orders/table/${tableId}/payments`, {
@@ -156,12 +162,15 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
         return;
       }
       setAmountText('');
+      setGivenText('');
+      const changeLine = change !== null && change > 0 ? `\n\nÀ rendre : ${euros(change)}` : '';
       if (data.closed) {
-        showAlert('Addition réglée', `Table ${tableNumber} libérée.`, [
+        showAlert('Addition réglée', `Table ${tableNumber} libérée.${changeLine}`, [
           { text: 'OK', onPress: () => navigation.goBack() },
         ]);
       } else {
         applyOrder(data);
+        if (changeLine) showAlert('Paiement encaissé', changeLine.trim());
       }
     } catch {
       showAlert('Erreur', 'Impossible de contacter le serveur.');
@@ -169,6 +178,15 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
       setPaying(false);
     }
   };
+
+  // Rendu de monnaie : ce que le client donne moins ce qu'il doit (null si rien saisi ou pas assez)
+  const changeFor = (due: number): number | null => {
+    const given = parseAmount(givenText);
+    if (given === null || given + 0.001 < due) return null;
+    return Math.round((given - due) * 100) / 100;
+  };
+  const changeText = (change: number | null) =>
+    change !== null && change > 0 ? `\n\nÀ rendre : ${euros(change)}` : '';
 
   // Une personne paie le montant tapé
   const handlePartialPayment = () => {
@@ -181,9 +199,10 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
       showAlert('Montant trop élevé', `Le reste à payer est de ${euros(remaining)}.`);
       return;
     }
-    showAlert('Encaisser', `Encaisser ${euros(amount)} ?`, [
+    const change = changeFor(amount);
+    showAlert('Encaisser', `Encaisser ${euros(amount)} ?${changeText(change)}`, [
       { text: 'Annuler', style: 'cancel' },
-      { text: 'Encaisser', onPress: () => pay({ amount }) },
+      { text: 'Encaisser', onPress: () => pay({ amount }, change) },
     ]);
   };
 
@@ -206,20 +225,22 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
 
   const handlePaySelection = () => {
     const recap = selectedLines.map(i => `${selected[i.id]}x ${i.dishName}`).join('\n');
-    showAlert('Encaisser ces plats', `${recap}\n\nTotal : ${euros(selectedTotal)}`, [
+    const change = changeFor(selectedTotal);
+    showAlert('Encaisser ces plats', `${recap}\n\nTotal : ${euros(selectedTotal)}${changeText(change)}`, [
       { text: 'Annuler', style: 'cancel' },
       {
         text: 'Encaisser',
-        onPress: () => pay({ items: selectedLines.map(i => ({ id: i.id, quantity: selected[i.id] })) }),
+        onPress: () => pay({ items: selectedLines.map(i => ({ id: i.id, quantity: selected[i.id] })) }, change),
       },
     ]);
   };
 
   // Tout le reste d'un coup
   const handlePayRemaining = () => {
-    showAlert('Encaisser le reste', `Encaisser ${euros(remaining)} et libérer la table ?`, [
+    const change = changeFor(remaining);
+    showAlert('Encaisser le reste', `Encaisser ${euros(remaining)} et libérer la table ?${changeText(change)}`, [
       { text: 'Annuler', style: 'cancel' },
-      { text: 'Encaisser', onPress: () => pay({ amount: remaining }) },
+      { text: 'Encaisser', onPress: () => pay({ amount: remaining }, change) },
     ]);
   };
 
@@ -242,6 +263,13 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
 
   const hasOrder = orderItems.length > 0;
   const typedAmount = parseAmount(amountText);
+
+  // Ce que le client règle maintenant : sa sélection de plats, sinon le montant tapé, sinon tout le reste
+  const due = selectedLines.length > 0 ? selectedTotal : typedAmount ?? remaining;
+  const dueLabel =
+    selectedLines.length > 0 ? 'la sélection' : typedAmount !== null ? 'cette part' : 'le reste';
+  const given = parseAmount(givenText);
+  const changeNow = changeFor(due);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -388,6 +416,52 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
               {typedAmount !== null && typedAmount < remaining && (
                 <Text style={styles.payHint}>Reste ensuite : {euros(remaining - typedAmount)}</Text>
               )}
+
+              {/* Rendu de monnaie */}
+              <View style={styles.changeBox}>
+                <Text style={styles.changeTitle}>Le client donne (espèces)</Text>
+                <View style={styles.billsRow}>
+                  {[5, 10, 20, 50, 100].map(value => (
+                    <TouchableOpacity
+                      key={value}
+                      style={[styles.billChip, given === value && styles.billChipActive]}
+                      onPress={() => setGivenText(given === value ? '' : String(value))}
+                      accessibilityLabel={`Le client donne ${value} euros`}
+                    >
+                      <Text style={[styles.billChipText, given === value && styles.billChipTextActive]}>
+                        {value} €
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                <View style={styles.amountRow}>
+                  <TextInput
+                    style={[styles.amountInput, styles.givenInput]}
+                    value={givenText}
+                    onChangeText={setGivenText}
+                    placeholder="Autre montant"
+                    placeholderTextColor={colors.placeholder}
+                    keyboardType="decimal-pad"
+                    accessibilityLabel="Montant donné par le client"
+                    returnKeyType="done"
+                  />
+                  <Text style={styles.amountCurrency}>€</Text>
+                </View>
+                {given !== null && (
+                  changeNow !== null ? (
+                    <View style={styles.changeResult}>
+                      <Text style={styles.changeResultLabel}>
+                        À rendre ({dueLabel} : {euros(due)})
+                      </Text>
+                      <Text style={styles.changeResultValue}>{euros(changeNow)}</Text>
+                    </View>
+                  ) : (
+                    <Text style={styles.changeMissing}>
+                      Il manque {euros(due - given)} pour {dueLabel} ({euros(due)})
+                    </Text>
+                  )
+                )}
+              </View>
               <TouchableOpacity
                 style={[styles.button, styles.partButton, (paying || typedAmount === null) && styles.buttonDisabled]}
                 onPress={handlePartialPayment}
@@ -613,6 +687,56 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: 'bold',
   },
+  changeBox: {
+    marginTop: 14,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: colors.sandDark,
+  },
+  changeTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.ink,
+    marginBottom: 10,
+  },
+  billsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  billChip: {
+    minWidth: 56,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: colors.sandDark,
+    backgroundColor: 'white',
+    alignItems: 'center',
+  },
+  billChipActive: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primary,
+  },
+  billChipText: { fontSize: 15, fontWeight: '700', color: colors.ink },
+  billChipTextActive: { color: 'white' },
+  givenInput: { fontSize: 18, paddingVertical: 10 },
+  changeResult: {
+    marginTop: 8,
+    backgroundColor: colors.successLight,
+    borderRadius: 12,
+    padding: 14,
+    alignItems: 'center',
+  },
+  changeResultLabel: { fontSize: 14, color: colors.success, fontWeight: '600' },
+  changeResultValue: { fontSize: 32, fontWeight: '800', color: colors.success, marginTop: 2 },
+  changeMissing: {
+    marginTop: 8,
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.danger,
+    textAlign: 'center',
+  },
   payBox: {
     backgroundColor: colors.ivory,
     borderRadius: 12,
@@ -638,6 +762,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   amountInput: {
+    minWidth: 0, // sur le web, un champ refuse sinon de rétrécir et pousse le « € » hors de l'écran
     flex: 1,
     backgroundColor: 'white',
     borderWidth: 1,
