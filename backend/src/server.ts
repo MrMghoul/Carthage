@@ -8,6 +8,7 @@ import tablesRoutes from './routes/tables';
 import ordersRoutes from './routes/orders';
 import usersRoutes from './routes/users';
 import { requireAuth, requireAdmin, getJwtSecret } from './middleware/auth';
+import { trackRequests, startKeepAwake } from './keepAwake';
 
 dotenv.config();
 
@@ -29,6 +30,9 @@ app.use((_req, res, next) => {
   res.setHeader('Referrer-Policy', 'no-referrer');
   next();
 });
+
+// Heure du dernier appel, pour le maintien éveillé pendant les heures d'ouverture
+app.use(trackRequests);
 
 // Log chaque requête entrante
 app.use((req, _res, next) => {
@@ -70,6 +74,7 @@ const start = async () => {
       console.log(`   URL : http://localhost:${PORT}`);
       console.log(`   Health : http://localhost:${PORT}/api/health`);
       console.log(`══════════════════════════════════\n`);
+      startKeepAwake();
     });
   } catch (error) {
     console.error('❌ Erreur au démarrage:', error);

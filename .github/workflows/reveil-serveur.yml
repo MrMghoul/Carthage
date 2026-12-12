@@ -1,0 +1,34 @@
+# Réveille le serveur Render avant l'ouverture (10 h, heure de Paris).
+# Ensuite, le serveur se garde éveillé lui-même jusqu'à 23 h (backend/src/keepAwake.ts).
+#
+# GitHub compte les heures en UTC : 7 h 50 UTC = 9 h 50 en été, 8 h 50 UTC = 9 h 50 en hiver.
+# Les deux horaires sont lancés ; l'un des deux tombe un peu tôt, ce qui ne gêne pas.
+# GitHub peut décaler une tâche planifiée de quelques minutes.
+# On peut aussi le lancer à la main : onglet Actions › Réveil du serveur › Run workflow.
+
+name: Réveil du serveur
+
+on:
+  schedule:
+    - cron: '50 7 * * *'
+    - cron: '50 8 * * *'
+  workflow_dispatch:
+
+jobs:
+  reveil:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Appeler le serveur jusqu'à ce qu'il réponde
+        run: |
+          for i in 1 2 3 4 5; do
+            if curl -fsS --max-time 90 https://carthage.onrender.com/api/health; then
+              echo ""
+              echo "Serveur réveillé"
+              exit 0
+            fi
+            echo "Pas encore de réponse, nouvel essai dans 20 s"
+            sleep 20
+          done
+          echo "Le serveur n'a pas répondu"
+          exit 1
