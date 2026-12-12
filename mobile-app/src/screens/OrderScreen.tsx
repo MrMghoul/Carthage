@@ -53,7 +53,6 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
   const [paid, setPaid] = useState(0);
   const [remaining, setRemaining] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [amountText, setAmountText] = useState('');
   // Montant donné par le client (espèces), pour calculer la monnaie à rendre
   const [givenText, setGivenText] = useState('');
   const [paying, setPaying] = useState(false);
@@ -161,7 +160,6 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
         showAlert('Paiement refusé', data.error || 'Impossible de traiter le paiement');
         return;
       }
-      setAmountText('');
       setGivenText('');
       const changeLine = change !== null && change > 0 ? `\n\nÀ rendre : ${euros(change)}` : '';
       if (data.closed) {
@@ -187,24 +185,6 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
   };
   const changeText = (change: number | null) =>
     change !== null && change > 0 ? `\n\nÀ rendre : ${euros(change)}` : '';
-
-  // Une personne paie le montant tapé
-  const handlePartialPayment = () => {
-    const amount = parseAmount(amountText);
-    if (amount === null) {
-      showAlert('Montant invalide', 'Tapez un montant, par exemple 15 ou 12,50.');
-      return;
-    }
-    if (amount > remaining + 0.001) {
-      showAlert('Montant trop élevé', `Le reste à payer est de ${euros(remaining)}.`);
-      return;
-    }
-    const change = changeFor(amount);
-    showAlert('Encaisser', `Encaisser ${euros(amount)} ?${changeText(change)}`, [
-      { text: 'Annuler', style: 'cancel' },
-      { text: 'Encaisser', onPress: () => pay({ amount }, change) },
-    ]);
-  };
 
   // Toucher un plat : sélectionne un exemplaire de plus (jusqu'aux exemplaires non payés),
   // puis revient à zéro
@@ -262,12 +242,9 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
   };
 
   const hasOrder = orderItems.length > 0;
-  const typedAmount = parseAmount(amountText);
-
-  // Ce que le client règle maintenant : sa sélection de plats, sinon le montant tapé, sinon tout le reste
-  const due = selectedLines.length > 0 ? selectedTotal : typedAmount ?? remaining;
-  const dueLabel =
-    selectedLines.length > 0 ? 'la sélection' : typedAmount !== null ? 'cette part' : 'le reste';
+  // Ce que le client règle maintenant : sa sélection de plats, sinon tout le reste
+  const due = selectedLines.length > 0 ? selectedTotal : remaining;
+  const dueLabel = selectedLines.length > 0 ? 'la sélection' : 'le reste';
   const given = parseAmount(givenText);
   const changeNow = changeFor(due);
 
@@ -397,28 +374,8 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
 
           {hasOrder && remaining > 0 && (
             <View style={styles.payBox}>
-              <Text style={styles.payTitle}>Encaisser une part</Text>
-              <Text style={styles.payHint}>Tapez ce que la personne paie.</Text>
-              <View style={styles.amountRow}>
-                <TextInput
-                  style={styles.amountInput}
-                  value={amountText}
-                  onChangeText={setAmountText}
-                  placeholder="0,00"
-                  placeholderTextColor={colors.placeholder}
-                  keyboardType="decimal-pad"
-                  accessibilityLabel="Montant payé"
-                  returnKeyType="done"
-                  onSubmitEditing={handlePartialPayment}
-                />
-                <Text style={styles.amountCurrency}>€</Text>
-              </View>
-              {typedAmount !== null && typedAmount < remaining && (
-                <Text style={styles.payHint}>Reste ensuite : {euros(remaining - typedAmount)}</Text>
-              )}
-
               {/* Rendu de monnaie */}
-              <View style={styles.changeBox}>
+              <View>
                 <Text style={styles.changeTitle}>Le client donne (espèces)</Text>
                 <View style={styles.billsRow}>
                   {[5, 10, 20, 50, 100].map(value => (
@@ -462,18 +419,9 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
                   )
                 )}
               </View>
-              <TouchableOpacity
-                style={[styles.button, styles.partButton, (paying || typedAmount === null) && styles.buttonDisabled]}
-                onPress={handlePartialPayment}
-                disabled={paying || typedAmount === null}
-              >
-                <Text style={styles.payButtonText}>
-                  {typedAmount !== null ? `Encaisser ${euros(typedAmount)}` : 'Encaisser ce montant'}
-                </Text>
-              </TouchableOpacity>
 
               <TouchableOpacity
-                style={[styles.button, styles.payButton, paying && styles.buttonDisabled]}
+                style={[styles.button, styles.payButton, styles.payRestButton, paying && styles.buttonDisabled]}
                 onPress={handlePayRemaining}
                 disabled={paying}
               >
@@ -687,12 +635,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: 'bold',
   },
-  changeBox: {
-    marginTop: 14,
-    paddingTop: 14,
-    borderTopWidth: 1,
-    borderTopColor: colors.sandDark,
-  },
   changeTitle: {
     fontSize: 15,
     fontWeight: '700',
@@ -780,9 +722,9 @@ const styles = StyleSheet.create({
     color: colors.ink,
     marginLeft: 10,
   },
-  partButton: {
-    backgroundColor: colors.ink,
-    marginTop: 12,
+  payRestButton: {
+    marginTop: 14,
+    marginBottom: 0,
   },
   payButton: {
     backgroundColor: colors.success,
