@@ -14,6 +14,7 @@ import { showAlert } from '../alert';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiFetch } from '../api';
 import { colors, fonts } from '../theme';
+import VariantsEditor, { VariantDraft, newVariant, parseDraftPrice } from '../components/VariantsEditor';
 
 interface AddProductScreenProps {
   navigation: any;
@@ -28,6 +29,9 @@ const AddProductScreen: React.FC<AddProductScreenProps> = ({ navigation }) => {
   const [category, setCategory] = useState('plats');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  // Sous-produits (ex. Soda → Coca, Oasis ; Beignet → sucre, miel, nature)
+  const [hasVariants, setHasVariants] = useState(false);
+  const [variants, setVariants] = useState<VariantDraft[]>([newVariant(), newVariant()]);
 
   const handleSubmit = async () => {
     setError('');
@@ -42,6 +46,21 @@ const AddProductScreen: React.FC<AddProductScreenProps> = ({ navigation }) => {
       return;
     }
 
+    const filled = hasVariants ? variants.filter(v => v.name.trim()) : [];
+    if (hasVariants && filled.length === 0) {
+      setError('Ajoutez au moins un choix (ex: Coca)');
+      return;
+    }
+    const variantPayload = [];
+    for (const v of filled) {
+      const p = parseDraftPrice(v.price);
+      if (p === null) {
+        setError(`Prix invalide pour « ${v.name.trim()} »`);
+        return;
+      }
+      variantPayload.push({ name: v.name.trim(), ...(p === undefined ? {} : { price: p }) });
+    }
+
     setLoading(true);
     try {
       const response = await apiFetch(`/api/menu`, {
@@ -52,6 +71,7 @@ const AddProductScreen: React.FC<AddProductScreenProps> = ({ navigation }) => {
           description: description.trim(),
           price: priceNum,
           category,
+          ...(hasVariants ? { variants: variantPayload } : {}),
         }),
       });
 
@@ -62,9 +82,12 @@ const AddProductScreen: React.FC<AddProductScreenProps> = ({ navigation }) => {
         return;
       }
 
+      const choices = Array.isArray(data.variants) && data.variants.length > 0
+        ? ` avec ${data.variants.length} choix (${data.variants.map((v: any) => v.name).join(', ')})`
+        : '';
       showAlert(
         'Produit ajouté',
-        `"${data.name}" a été ajouté au menu.`,
+        `"${data.name}" a été ajouté au menu${choices}.`,
         [{ text: 'OK', onPress: () => navigation.goBack() }]
       );
     } catch {
@@ -144,6 +167,27 @@ const AddProductScreen: React.FC<AddProductScreenProps> = ({ navigation }) => {
                 </TouchableOpacity>
               ))}
             </View>
+          </View>
+
+          {/* Sous-produits */}
+          <View style={styles.field}>
+            <TouchableOpacity
+              style={[styles.variantToggle, hasVariants && styles.variantToggleOn]}
+              onPress={() => setHasVariants(v => !v)}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: hasVariants }}
+            >
+              <Text style={styles.variantToggleBox}>{hasVariants ? '☑' : '☐'}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.variantToggleTitle}>Ce produit a des choix</Text>
+                <Text style={styles.variantToggleHint}>Ex. Soda → Coca, Oasis · Beignet → sucre, miel, nature</Text>
+              </View>
+            </TouchableOpacity>
+            {hasVariants && (
+              <View style={{ marginTop: 14 }}>
+                <VariantsEditor variants={variants} onChange={setVariants} basePrice={price} />
+              </View>
+            )}
           </View>
 
           {error !== '' && <Text style={styles.errorText}>{error}</Text>}
@@ -254,6 +298,23 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     textAlign: 'center',
   },
+  variantToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: 'white',
+    borderRadius: 12,
+    padding: 14,
+    borderWidth: 2,
+    borderColor: colors.sandDark,
+  },
+  variantToggleOn: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primaryLight,
+  },
+  variantToggleBox: { fontSize: 24, color: colors.primary },
+  variantToggleTitle: { fontSize: 15, fontWeight: '700', color: colors.ink },
+  variantToggleHint: { fontSize: 13, color: colors.muted, marginTop: 2 },
   submitBtn: {
     backgroundColor: colors.success,
     borderRadius: 12,

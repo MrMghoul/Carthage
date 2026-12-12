@@ -66,14 +66,24 @@ router.post('/', requireRole('serveur'), async (req: Request, res: Response) => 
       return res.status(404).json({ error: 'Table introuvable' });
     }
 
-    // Prix et noms officiels du menu
+    // Prix et noms officiels du menu. Un sous-produit est nommé « Produit (choix) », ex. « Soda (Coca) »
     const menuResult = await client.query(
-      'SELECT id, name, price FROM menu_items WHERE id = ANY($1::int[]) AND available = TRUE',
+      `SELECT m.id, m.price,
+              CASE WHEN p.id IS NULL THEN m.name ELSE p.name || ' (' || m.name || ')' END AS name,
+              (SELECT COUNT(*)::int FROM menu_items c WHERE c.parent_id = m.id AND c.available) AS choices
+       FROM menu_items m
+       LEFT JOIN menu_items p ON p.id = m.parent_id
+       WHERE m.id = ANY($1::int[]) AND m.available = TRUE AND (p.id IS NULL OR p.available = TRUE)`,
       [[...quantities.keys()]]
     );
     if (menuResult.rows.length !== quantities.size) {
       await client.query('ROLLBACK');
       return res.status(400).json({ error: "Un produit n'existe plus ou n'est plus disponible, rechargez le menu" });
+    }
+    const needsChoice = menuResult.rows.find(row => row.choices > 0);
+    if (needsChoice) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: `Choisissez une variante pour « ${needsChoice.name} »` });
     }
 
     // Commande en cours de la table, sinon nouvelle commande

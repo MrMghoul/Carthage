@@ -15,6 +15,7 @@ import { showAlert } from '../alert';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiFetch } from '../api';
 import { colors, fonts } from '../theme';
+import VariantsEditor, { VariantDraft, parseDraftPrice } from '../components/VariantsEditor';
 
 interface Product {
   id: number;
@@ -23,6 +24,7 @@ interface Product {
   price: number;
   category: string;
   available: boolean;
+  parent_id: number | null; // renseigné pour un sous-produit (ex. Coca → Soda)
 }
 
 interface EditProductScreenProps {
@@ -44,6 +46,9 @@ const EditProductScreen: React.FC<EditProductScreenProps> = ({ navigation }) => 
   const [available, setAvailable] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  // Sous-produits du produit en cours de modification
+  const [variants, setVariants] = useState<VariantDraft[]>([]);
+  const [removedIds, setRemovedIds] = useState<number[]>([]);
 
   useEffect(() => {
     fetchProducts();
@@ -51,7 +56,8 @@ const EditProductScreen: React.FC<EditProductScreenProps> = ({ navigation }) => 
 
   const fetchProducts = () => {
     setLoadingList(true);
-    apiFetch(`/api/menu`)
+    // all=1 : le gérant voit aussi les produits indisponibles, pour les réactiver
+    apiFetch(`/api/menu?all=1`)
       .then(res => res.json())
       .then(data => setProducts(
         Array.isArray(data)
@@ -62,6 +68,9 @@ const EditProductScreen: React.FC<EditProductScreenProps> = ({ navigation }) => 
       .finally(() => setLoadingList(false));
   };
 
+  const childrenOf = (productId: number) => products.filter(p => p.parent_id === productId);
+  const topProducts = products.filter(p => p.parent_id === null);
+
   const selectProduct = (product: Product) => {
     setSelected(product);
     setName(product.name);
@@ -69,7 +78,64 @@ const EditProductScreen: React.FC<EditProductScreenProps> = ({ navigation }) => 
     setPrice(product.price.toString());
     setCategory(product.category);
     setAvailable(product.available);
+    setVariants(
+      childrenOf(product.id).map(c => ({
+        key: `id-${c.id}`,
+        id: c.id,
+        name: c.name,
+        price: c.price === product.price ? '' : c.price.toString(),
+      }))
+    );
+    setRemovedIds([]);
     setError('');
+  };
+
+  // Un choix déjà enregistré est supprimé au moment de « Enregistrer »
+  const removeSavedVariant = (variant: VariantDraft) => {
+    showAlert('Retirer ce choix', `Retirer « ${variant.name} » ? Il sera supprimé en enregistrant.`, [
+      { text: 'Annuler', style: 'cancel' },
+      {
+        text: 'Retirer',
+        style: 'destructive',
+        onPress: () => {
+          setVariants(prev => prev.filter(v => v.key !== variant.key));
+          if (variant.id) setRemovedIds(prev => [...prev, variant.id!]);
+        },
+      },
+    ]);
+  };
+
+  // Enregistre les choix : modifiés, nouveaux et retirés
+  const saveVariants = async (product: Product, priceNum: number) => {
+    const originals = new Map(childrenOf(product.id).map(c => [c.id, c]));
+    for (const v of variants) {
+      const vName = v.name.trim();
+      if (!vName) continue;
+      const p = parseDraftPrice(v.price);
+      if (p === null) throw new Error(`Prix invalide pour « ${vName} »`);
+      const vPrice = p ?? priceNum;
+      if (v.id) {
+        const before = originals.get(v.id);
+        if (before && before.name === vName && before.price === vPrice) continue;
+        const res = await apiFetch(`/api/menu/${v.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: vName, price: vPrice }),
+        });
+        if (!res.ok) throw new Error(`Impossible de modifier « ${vName} »`);
+      } else {
+        const res = await apiFetch(`/api/menu`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ parent_id: product.id, name: vName, price: vPrice }),
+        });
+        if (!res.ok) throw new Error(`Impossible d'ajouter « ${vName} »`);
+      }
+    }
+    for (const id of removedIds) {
+      const res = await apiFetch(`/api/menu/${id}`, { method: 'DELETE' });
+      if (!res.ok && res.status !== 404) throw new Error('Impossible de retirer un choix');
+    }
   };
 
   const handleSave = async () => {
@@ -97,11 +163,13 @@ const EditProductScreen: React.FC<EditProductScreenProps> = ({ navigation }) => 
       const data = await response.json();
       if (!response.ok) { setError(data.error || 'Erreur lors de la sauvegarde'); return; }
 
+      await saveVariants(selected, priceNum);
+
       showAlert('Modifié', `"${data.name}" a été mis à jour.`, [
         { text: 'OK', onPress: () => { setSelected(null); fetchProducts(); } },
       ]);
-    } catch {
-      setError('Impossible de contacter le serveur.');
+    } catch (e: any) {
+      setError(e?.message && !e.message.includes('fetch') ? e.message : 'Impossible de contacter le serveur.');
     } finally {
       setSaving(false);
     }
@@ -200,6 +268,19 @@ const EditProductScreen: React.FC<EditProductScreenProps> = ({ navigation }) => 
               </TouchableOpacity>
             </View>
 
+            <View style={styles.field}>
+              <Text style={styles.label}>Choix (sous-produits)</Text>
+              <Text style={styles.fieldHint}>
+                Ex. Soda → Coca, Oasis. Sans choix, le produit se commande directement.
+              </Text>
+              <VariantsEditor
+                variants={variants}
+                onChange={setVariants}
+                basePrice={price}
+                onRemove={removeSavedVariant}
+              />
+            </View>
+
             {error !== '' && <Text style={styles.errorText}>{error}</Text>}
 
             <TouchableOpacity
@@ -234,20 +315,30 @@ const EditProductScreen: React.FC<EditProductScreenProps> = ({ navigation }) => 
         <ActivityIndicator style={{ marginTop: 40 }} size="large" color={colors.primary} />
       ) : (
         <FlatList
-          data={products}
+          data={topProducts}
           keyExtractor={item => item.id.toString()}
           contentContainerStyle={styles.list}
-          renderItem={({ item }) => (
-            <TouchableOpacity style={styles.productRow} onPress={() => selectProduct(item)}>
-              <View style={styles.productInfo}>
-                <Text style={styles.productName}>{item.name}</Text>
-                <Text style={styles.productMeta}>
-                  {item.category} · {item.price.toFixed(2)} €{!item.available ? '  ❌' : ''}
-                </Text>
-              </View>
-              <Text style={styles.chevron}>›</Text>
-            </TouchableOpacity>
-          )}
+          renderItem={({ item }) => {
+            const choices = childrenOf(item.id);
+            return (
+              <TouchableOpacity style={styles.productRow} onPress={() => selectProduct(item)}>
+                <View style={styles.productInfo}>
+                  <Text style={styles.productName}>{item.name}</Text>
+                  <Text style={styles.productMeta}>
+                    {item.category} · {item.price.toFixed(2)} €
+                    {choices.length > 0 ? ` · ${choices.length} choix` : ''}
+                    {!item.available ? '  ❌ indisponible' : ''}
+                  </Text>
+                  {choices.length > 0 && (
+                    <Text style={styles.productChoices} numberOfLines={1}>
+                      {choices.map(c => c.name).join(', ')}
+                    </Text>
+                  )}
+                </View>
+                <Text style={styles.chevron}>›</Text>
+              </TouchableOpacity>
+            );
+          }}
         />
       )}
     </SafeAreaView>
@@ -283,6 +374,8 @@ const styles = StyleSheet.create({
   productInfo: { flex: 1 },
   productName: { fontSize: 16, fontWeight: '600', color: colors.ink },
   productMeta: { fontSize: 13, color: colors.muted, marginTop: 3 },
+  productChoices: { fontSize: 13, color: colors.primary, marginTop: 3 },
+  fieldHint: { fontSize: 13, color: colors.muted, marginTop: -4, marginBottom: 10 },
   chevron: { fontSize: 22, color: colors.disabled },
   content: { padding: 24, paddingBottom: 40 },
   field: { marginBottom: 22 },

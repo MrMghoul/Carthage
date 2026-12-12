@@ -21,6 +21,7 @@ interface MenuItem {
   price: number;
   category: string;
   available?: boolean;
+  parent_id?: number | null; // sous-produit (ex. Coca) d'un produit (ex. Soda)
 }
 
 interface CartItem extends MenuItem {
@@ -57,7 +58,23 @@ const MenuScreen: React.FC<MenuScreenProps> = ({ navigation, route }) => {
 
   const categories = ['autres', 'plats', 'desserts', 'boissons'];
 
-  const filteredItems = menuItems.filter(item => item.category === selectedCategory);
+  // Produit dont on choisit le sous-produit (ex. Soda → Coca / Oasis)
+  const [chooser, setChooser] = useState<MenuItem | null>(null);
+
+  const choicesOf = (productId: number) => menuItems.filter(item => item.parent_id === productId);
+  const filteredItems = menuItems.filter(item => item.category === selectedCategory && !item.parent_id);
+
+  // Toucher un produit : l'ajoute, ou ouvre la liste de ses choix s'il en a
+  const handleProductPress = (item: MenuItem) => {
+    if (choicesOf(item.id).length > 0) setChooser(item);
+    else addToCart(item);
+  };
+
+  // Un choix est ajouté sous le nom « Produit (choix) », comme sur la commande
+  const addChoice = (parent: MenuItem, choice: MenuItem) =>
+    addToCart({ ...choice, name: `${parent.name} (${choice.name})` });
+
+  const cartQuantity = (itemId: number) => cart.find(c => c.id === itemId)?.quantity ?? 0;
 
   const addToCart = (item: MenuItem) => {
     setCart(prevCart => {
@@ -122,18 +139,32 @@ const MenuScreen: React.FC<MenuScreenProps> = ({ navigation, route }) => {
     }
   };
 
-  const renderMenuItem = ({ item }: { item: MenuItem }) => (
-    <TouchableOpacity style={styles.menuItem} onPress={() => addToCart(item)}>
-      <View style={styles.menuItemContent}>
-        <Text style={styles.itemName}>{item.name}</Text>
-        <Text style={styles.itemDescription}>{item.description}</Text>
-        <Text style={styles.itemPrice}>{item.price.toFixed(2)} €</Text>
-      </View>
-      <TouchableOpacity style={styles.addButton} onPress={() => addToCart(item)}>
-        <Text style={styles.addButtonText}>+</Text>
+  const renderMenuItem = ({ item }: { item: MenuItem }) => {
+    const choices = choicesOf(item.id);
+    const prices = choices.map(c => c.price);
+    const priceLabel =
+      choices.length > 0 && Math.min(...prices) !== Math.max(...prices)
+        ? `${Math.min(...prices).toFixed(2)} – ${Math.max(...prices).toFixed(2)} €`
+        : `${(choices[0]?.price ?? item.price).toFixed(2)} €`;
+    return (
+      <TouchableOpacity style={styles.menuItem} onPress={() => handleProductPress(item)}>
+        <View style={styles.menuItemContent}>
+          <Text style={styles.itemName}>{item.name}</Text>
+          {choices.length > 0 ? (
+            <Text style={styles.itemChoices} numberOfLines={1}>
+              {choices.map(c => c.name).join(' · ')}
+            </Text>
+          ) : (
+            !!item.description && <Text style={styles.itemDescription}>{item.description}</Text>
+          )}
+          <Text style={styles.itemPrice}>{priceLabel}</Text>
+        </View>
+        <View style={styles.addButton}>
+          <Text style={styles.addButtonText}>{choices.length > 0 ? '›' : '+'}</Text>
+        </View>
       </TouchableOpacity>
-    </TouchableOpacity>
-  );
+    );
+  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -185,6 +216,50 @@ const MenuScreen: React.FC<MenuScreenProps> = ({ navigation, route }) => {
           <Text style={styles.stickyArrow}>▲ Récap</Text>
         </TouchableOpacity>
       )}
+
+      {/* Choix d'un sous-produit (ex. Soda → Coca, Oasis) */}
+      <Modal visible={chooser !== null} transparent animationType="fade" onRequestClose={() => setChooser(null)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>{chooser?.name}</Text>
+              <TouchableOpacity onPress={() => setChooser(null)} accessibilityLabel="Fermer">
+                <Text style={styles.modalClose}>✕</Text>
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={styles.recapList}>
+              {chooser && choicesOf(chooser.id).map(choice => {
+                const qty = cartQuantity(choice.id);
+                return (
+                  <TouchableOpacity
+                    key={choice.id}
+                    style={[styles.choiceRow, qty > 0 && styles.choiceRowSelected]}
+                    onPress={() => addChoice(chooser, choice)}
+                    accessibilityLabel={`Ajouter ${chooser.name} ${choice.name}`}
+                  >
+                    <Text style={styles.choiceName}>{choice.name}</Text>
+                    <Text style={styles.choicePrice}>{choice.price.toFixed(2)} €</Text>
+                    {qty > 0 ? (
+                      <View style={styles.choiceCount}>
+                        <Text style={styles.choiceCountText}>{qty}</Text>
+                      </View>
+                    ) : (
+                      <View style={styles.addButton}>
+                        <Text style={styles.addButtonText}>+</Text>
+                      </View>
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+            <View style={styles.modalFooter}>
+              <TouchableOpacity style={styles.validateBtn} onPress={() => setChooser(null)}>
+                <Text style={styles.validateBtnText}>OK</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {/* Modal récap */}
       <Modal visible={showRecap} transparent animationType="slide" onRequestClose={() => setShowRecap(false)}>
@@ -285,6 +360,31 @@ const styles = StyleSheet.create({
   menuItemContent: { flex: 1, marginRight: 10 },
   itemName: { fontSize: 17, fontWeight: 'bold', color: colors.ink, marginBottom: 4 },
   itemDescription: { fontSize: 13, color: colors.muted, marginBottom: 6 },
+  itemChoices: { fontSize: 13, color: colors.primary, marginBottom: 6 },
+  choiceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    marginBottom: 8,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: colors.sandDark,
+    backgroundColor: 'white',
+  },
+  choiceRowSelected: { borderColor: colors.primary, backgroundColor: colors.primaryLight },
+  choiceName: { flex: 1, fontSize: 17, fontWeight: '600', color: colors.ink },
+  choicePrice: { fontSize: 15, fontWeight: '600', color: colors.muted },
+  choiceCount: {
+    backgroundColor: colors.primary,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  choiceCountText: { color: 'white', fontSize: 17, fontWeight: 'bold' },
   itemPrice: { fontSize: 16, fontWeight: 'bold', color: colors.ink },
   addButton: {
     backgroundColor: colors.success,

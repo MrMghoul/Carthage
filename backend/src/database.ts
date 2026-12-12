@@ -39,6 +39,12 @@ export const initDatabase = async (): Promise<void> => {
     );
   `);
 
+  // Sous-produits : un produit (ex. « Soda ») peut avoir des choix (« Coca », « Oasis »…).
+  // Supprimer le produit supprime ses choix.
+  await pool.query(
+    `ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS parent_id INT REFERENCES menu_items(id) ON DELETE CASCADE;`
+  );
+
   await pool.query(`
     CREATE TABLE IF NOT EXISTS tables (
       id SERIAL PRIMARY KEY,
