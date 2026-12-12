@@ -124,14 +124,15 @@ const MenuScreen: React.FC<MenuScreenProps> = ({ navigation, route }) => {
           })),
         }),
       });
-      if (!response.ok) throw new Error();
-      const saved = await response.json();
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        showAlert('Commande non envoyée', data.error || 'Impossible de sauvegarder la commande.');
+        return;
+      }
+      // Pas de fenêtre de confirmation : on revient directement aux tables,
+      // où la table apparaît occupée avec son nouveau total
       setShowRecap(false);
-      showAlert(
-        saved.created ? '✅ Commande envoyée' : '✅ Produits ajoutés',
-        `Table ${tableNumber} — total ${parseFloat(saved.total).toFixed(2)} €`,
-        [{ text: 'OK', onPress: () => navigation.goBack() }]
-      );
+      navigation.goBack();
     } catch {
       showAlert('Erreur', 'Impossible de sauvegarder la commande.');
     } finally {
@@ -208,13 +209,33 @@ const MenuScreen: React.FC<MenuScreenProps> = ({ navigation, route }) => {
 
       {/* Barre sticky total */}
       {cart.length > 0 && (
-        <TouchableOpacity style={styles.stickyBar} onPress={() => setShowRecap(true)} activeOpacity={0.85}>
-          <View style={styles.stickyLeft}>
-            <Text style={styles.stickyCount}>{getTotalItems()} article{getTotalItems() > 1 ? 's' : ''}</Text>
-          </View>
-          <Text style={styles.stickyTotal}>{getTotalPrice().toFixed(2)} €</Text>
-          <Text style={styles.stickyArrow}>▲ Récap</Text>
-        </TouchableOpacity>
+        <View style={styles.stickyBar}>
+          {/* Gauche : ouvre le récap pour ajuster les quantités */}
+          <TouchableOpacity
+            style={styles.stickyLeft}
+            onPress={() => setShowRecap(true)}
+            activeOpacity={0.7}
+            accessibilityLabel="Voir le récapitulatif"
+          >
+            <Text style={styles.stickyCount}>
+              {getTotalItems()} article{getTotalItems() > 1 ? 's' : ''} · ▲ Récap
+            </Text>
+            <Text style={styles.stickyTotal}>{getTotalPrice().toFixed(2)} €</Text>
+          </TouchableOpacity>
+          {/* Droite : envoie la commande directement */}
+          <TouchableOpacity
+            style={[styles.stickyValidate, validating && { opacity: 0.7 }]}
+            onPress={handleValidate}
+            disabled={validating}
+            accessibilityLabel="Valider la commande"
+          >
+            {validating ? (
+              <ActivityIndicator color="white" />
+            ) : (
+              <Text style={styles.stickyValidateText}>✅ Valider</Text>
+            )}
+          </TouchableOpacity>
+        </View>
       )}
 
       {/* Choix d'un sous-produit (ex. Soda → Coca, Oasis) */}
@@ -406,17 +427,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 20,
-    paddingVertical: 14,
+    paddingVertical: 10,
     elevation: 12,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -3 },
     shadowOpacity: 0.3,
     shadowRadius: 6,
   },
-  stickyLeft: { flex: 1 },
+  stickyLeft: { flex: 1, paddingVertical: 2 },
   stickyCount: { color: 'rgba(255,255,255,0.75)', fontSize: 13 },
-  stickyTotal: { color: 'white', fontSize: 20, fontWeight: 'bold', marginHorizontal: 16 },
-  stickyArrow: { color: colors.success, fontSize: 13, fontWeight: '700' },
+  stickyTotal: { color: 'white', fontSize: 20, fontWeight: 'bold', marginTop: 2 },
+  stickyValidate: {
+    backgroundColor: colors.success,
+    borderRadius: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 22,
+    minWidth: 130,
+    alignItems: 'center',
+  },
+  stickyValidateText: { color: 'white', fontSize: 17, fontWeight: 'bold' },
   // Modal recap
   modalBackdrop: {
     flex: 1,
