@@ -109,7 +109,10 @@ const RootNavigator: React.FC = () => {
           initialRouteName={user ? 'Main' : 'Login'}
           screenOptions={{
             headerShown: false,
-            cardStyle: { backgroundColor: colors.sand },
+            // flex: 1 : sur le web, chaque écran prend la hauteur de l'écran du téléphone
+            // et ses listes défilent à l'intérieur (sinon c'est la page qui devrait défiler,
+            // ce que le navigateur bloque : on ne pouvait plus descendre dans les tables)
+            cardStyle: { flex: 1, backgroundColor: colors.sand },
           }}
         >
           <Stack.Screen name="Login" component={LoginScreen} />
