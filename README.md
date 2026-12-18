@@ -57,7 +57,7 @@ Côté app, tous les appels passent par `apiFetch` (`mobile-app/src/api.ts`).
 L'offre gratuite de Render endort le serveur après 15 minutes sans appel (réveil : jusqu'à
 une minute). Pour l'éviter, gratuitement :
 - de 10 h à 23 h (heure de Paris), le serveur s'appelle lui-même s'il n'a reçu aucun appel
-  depuis 14 minutes (`backend/src/keepAwake.ts`) ;
+  depuis 10 minutes (`backend/src/keepAwake.ts`) ;
 - chaque matin vers 9 h 50, GitHub le réveille (`.github/workflows/reveil-serveur.yml`,
   lançable à la main dans l'onglet Actions de GitHub).
 
