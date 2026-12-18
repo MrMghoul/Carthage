@@ -121,6 +121,8 @@ export const initDatabase = async (): Promise<void> => {
   );
   await pool.query(`ALTER TABLE order_items ADD COLUMN IF NOT EXISTS kitchen_status VARCHAR(20);`);
   await pool.query(`ALTER TABLE order_items ADD COLUMN IF NOT EXISTS ready_at TIMESTAMP;`);
+  // Dernière fois qu'un serveur a ouvert la table : efface le badge « plats prêts »
+  await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS ready_seen_at TIMESTAMP;`);
 
   console.log('Base de données initialisée');
 };

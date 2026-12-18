@@ -108,10 +108,13 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
   // Recharge la commande à l'ouverture et à chaque retour sur l'écran
   // (par exemple après avoir ajouté des produits depuis le menu)
   useEffect(() => {
+    // Ouvrir la table efface le badge « plats prêts » sur la liste des tables
+    const markSeen = () => { apiFetch(`/api/orders/table/${tableId}/seen`, { method: 'PUT' }).catch(() => {}); };
     fetchOrder();
-    const unsubscribe = navigation.addListener?.('focus', fetchOrder);
+    markSeen();
+    const unsubscribe = navigation.addListener?.('focus', () => { fetchOrder(); markSeen(); });
     return unsubscribe;
-  }, [fetchOrder, navigation]);
+  }, [fetchOrder, navigation, tableId]);
 
   // Statut en cuisine d'un plat (les plats hors cuisine n'en ont pas)
   const getStatusColor = (status: OrderItem['status']) => {

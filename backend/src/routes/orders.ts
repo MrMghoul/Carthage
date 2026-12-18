@@ -323,11 +323,19 @@ router.post('/table/:tableId/payments', requireRole('serveur'), async (req: Requ
   }
 });
 
+// Badge « plats prêts » : un plat prêt compte s'il est devenu prêt depuis la dernière ouverture
+// de la table par un serveur, et depuis moins de READY_BADGE_MINUTES.
+const READY_BADGE_MINUTES = 10;
+
 // GET /api/orders/all — Toutes les commandes en cours (cuisine, et état des tables pour le service)
 router.get('/all', requireRole('serveur', 'cuisine'), async (_req: Request, res: Response) => {
   try {
     const result = await pool.query(`
       SELECT o.*, t.number AS table_number,
+        (SELECT COALESCE(SUM(r.quantity), 0)::int FROM order_items r
+          WHERE r.order_id = o.id AND r.kitchen_status = 'pret'
+            AND r.ready_at > LOCALTIMESTAMP - make_interval(mins => ${READY_BADGE_MINUTES})
+            AND (o.ready_seen_at IS NULL OR r.ready_at > o.ready_seen_at)) AS ready_count,
         json_agg(json_build_object(
           'id', oi.id, 'name', oi.name, 'price', oi.price, 'quantity', oi.quantity
         )) AS items
@@ -341,6 +349,22 @@ router.get('/all', requireRole('serveur', 'cuisine'), async (_req: Request, res:
     return res.json(result.rows);
   } catch (error) {
     console.error('[ORDERS] Erreur GET all:', error);
+    return res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+// PUT /api/orders/table/:tableId/seen — Un serveur a ouvert la table : le badge « plats prêts » s'efface
+router.put('/table/:tableId/seen', requireRole('serveur'), async (req: Request, res: Response) => {
+  const tableId = parseId(req.params.tableId);
+  if (!tableId) return res.status(400).json({ error: 'Identifiant invalide' });
+  try {
+    await pool.query(
+      `UPDATE orders SET ready_seen_at = LOCALTIMESTAMP WHERE table_id = $1 AND status = 'en_cours'`,
+      [tableId]
+    );
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error('[ORDERS] Erreur PUT seen:', error);
     return res.status(500).json({ error: 'Erreur serveur' });
   }
 });

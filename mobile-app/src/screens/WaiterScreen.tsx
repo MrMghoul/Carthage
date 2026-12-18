@@ -17,6 +17,7 @@ interface Table {
   capacity: number;
   status: 'libre' | 'occupée' | 'en_attente';
   orderTotal: number;
+  readyCount: number; // plats prêts en cuisine, pas encore vus par un serveur
 }
 
 interface WaiterScreenProps {
@@ -27,8 +28,9 @@ const WaiterScreen: React.FC<WaiterScreenProps> = ({ navigation }) => {
   const [tables, setTables] = useState<Table[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const fetchTables = useCallback(() => {
-    setLoading(true);
+  // silent : rafraîchissement automatique, sans roue de chargement
+  const fetchTables = useCallback((silent = false) => {
+    if (!silent) setLoading(true);
     Promise.all([
       apiFetch(`/api/tables`).then(r => r.json()),
       apiFetch(`/api/orders/all`).then(r => r.json()),
@@ -45,6 +47,7 @@ const WaiterScreen: React.FC<WaiterScreenProps> = ({ navigation }) => {
               ...t,
               status: order ? 'occupée' as const : 'libre' as const,
               orderTotal: order ? parseFloat(order.total) : 0,
+              readyCount: order ? Number(order.ready_count) || 0 : 0,
             };
           }));
         }
@@ -55,8 +58,10 @@ const WaiterScreen: React.FC<WaiterScreenProps> = ({ navigation }) => {
 
   useEffect(() => {
     fetchTables();
-    const unsubscribe = navigation.addListener?.('focus', fetchTables);
-    return unsubscribe;
+    const unsubscribe = navigation.addListener?.('focus', () => fetchTables());
+    // Toutes les 10 s : les plats que la cuisine vient de terminer apparaissent sur les tables
+    const refresh = setInterval(() => fetchTables(true), 10000);
+    return () => { unsubscribe?.(); clearInterval(refresh); };
   }, [fetchTables, navigation]);
 
   const getTableStatusColor = (status: string) => {
@@ -97,6 +102,13 @@ const WaiterScreen: React.FC<WaiterScreenProps> = ({ navigation }) => {
       <View style={styles.tableLeft}>
         <Text style={styles.statusIcon}>{getTableStatusIcon(item.status)}</Text>
         <Text style={styles.tableNumber}>{item.number}</Text>
+        {item.readyCount > 0 && (
+          <View style={styles.readyBadge} accessibilityLabel={`${item.readyCount} plats prêts à servir`}>
+            <Text style={styles.readyBadgeText}>
+              🍽️ {item.readyCount} prêt{item.readyCount > 1 ? 's' : ''}
+            </Text>
+          </View>
+        )}
       </View>
 
       <Text style={[styles.status, { color: getTableStatusColor(item.status) }]}>
@@ -193,6 +205,14 @@ const styles = StyleSheet.create({
     shadowRadius: 3,
     elevation: 2,
   },
+  readyBadge: {
+    marginLeft: 10,
+    backgroundColor: colors.success,
+    borderRadius: 12,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  readyBadgeText: { color: 'white', fontSize: 12, fontWeight: '800' },
   tableLeft: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -210,7 +230,7 @@ const styles = StyleSheet.create({
   status: {
     fontSize: 12,
     fontWeight: '600',
-    flex: 1,
+    width: 76,
     textAlign: 'center',
   },
   total: {
