@@ -16,6 +16,8 @@ import AddProductScreen from '../screens/AddProductScreen';
 import EditProductScreen from '../screens/EditProductScreen';
 import ManageTablesScreen from '../screens/ManageTablesScreen';
 import ManageUsersScreen from '../screens/ManageUsersScreen';
+import NotificationsScreen from '../screens/NotificationsScreen';
+import { unsubscribeThisPhone } from '../push';
 import { UserProvider, useUser } from '../context/UserContext';
 import CustomTabBar from './CustomTabBar';
 import { apiFetch, setUnauthorizedHandler } from '../api';
@@ -32,6 +34,8 @@ const MainLayout: React.FC<{ navigation: any }> = ({ navigation }) => {
   );
 
   const handleLogout = async () => {
+    // Ce téléphone ne doit plus recevoir les notifications de ce compte
+    await unsubscribeThisPhone();
     await AsyncStorage.removeItem('token');
     await AsyncStorage.removeItem('user');
     setUser(null);
@@ -79,6 +83,7 @@ const MainLayout: React.FC<{ navigation: any }> = ({ navigation }) => {
         onManageTables={() => navigation.navigate('ManageTables')}
         isAdmin={!!user?.is_admin}
         onManageUsers={() => navigation.navigate('ManageUsers')}
+        onNotifications={() => navigation.navigate('Notifications')}
       />
       <View style={{ flex: 1 }}>
         {activeTab === 'Serveur'
@@ -150,6 +155,11 @@ const RootNavigator: React.FC = () => {
           <Stack.Screen
             name="ManageUsers"
             component={ManageUsersScreen}
+            options={{ presentation: 'modal' }}
+          />
+          <Stack.Screen
+            name="Notifications"
+            component={NotificationsScreen}
             options={{ presentation: 'modal' }}
           />
         </Stack.Navigator>

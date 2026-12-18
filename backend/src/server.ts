@@ -8,6 +8,8 @@ import tablesRoutes from './routes/tables';
 import ordersRoutes from './routes/orders';
 import usersRoutes from './routes/users';
 import kitchenRoutes from './routes/kitchen';
+import pushRoutes from './routes/push';
+import { initPush } from './push';
 import { requireAuth, requireAdmin, requireRole, getJwtSecret } from './middleware/auth';
 import { trackRequests, startKeepAwake } from './keepAwake';
 
@@ -51,6 +53,7 @@ app.use('/api/tables', requireAuth, tablesRoutes);
 app.use('/api/orders', requireAuth, ordersRoutes);
 app.use('/api/users', requireAuth, requireAdmin, usersRoutes);
 app.use('/api/kitchen', requireAuth, requireRole('cuisine'), kitchenRoutes);
+app.use('/api/push', requireAuth, pushRoutes);
 
 // Health check
 app.get('/api/health', (_req, res) => {
@@ -70,6 +73,7 @@ const start = async () => {
     // Refuse de démarrer avec une clé de signature absente ou faible
     getJwtSecret();
     await initDatabase();
+    await initPush();
     app.listen(PORT, '0.0.0.0', () => {
       console.log(`\n🚀 ══════════════════════════════════`);
       console.log(`   Serveur Restaurant démarré`);

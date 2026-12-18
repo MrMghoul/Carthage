@@ -124,6 +124,30 @@ export const initDatabase = async (): Promise<void> => {
   // Dernière fois qu'un serveur a ouvert la table : efface le badge « plats prêts »
   await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS ready_seen_at TIMESTAMP;`);
 
+  // ── Notifications ──
+  // Réglages de l'application (ex. clés des notifications, générées au premier démarrage)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS app_settings (
+      key VARCHAR(100) PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+  `);
+  // Un abonnement = un téléphone, avec ses choix (tout est désactivé au départ)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS push_subscriptions (
+      id SERIAL PRIMARY KEY,
+      user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      endpoint TEXT UNIQUE NOT NULL,
+      p256dh TEXT NOT NULL,
+      auth TEXT NOT NULL,
+      notify_kitchen BOOLEAN NOT NULL DEFAULT FALSE,
+      notify_ready_mine BOOLEAN NOT NULL DEFAULT FALSE,
+      notify_ready_all BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+    );
+  `);
+
   console.log('Base de données initialisée');
 };
 

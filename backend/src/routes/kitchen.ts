@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { PoolClient } from 'pg';
 import pool from '../database';
 import { parseId } from '../validate';
+import { notifyDishesReady } from '../push';
 
 // Écran Cuisine (toutes les routes passent par requireAuth + requireRole('cuisine'))
 const router = Router();
@@ -70,7 +71,7 @@ router.put('/items/:id/status', async (req: Request, res: Response) => {
        SET kitchen_status = $1::varchar,
            ready_at = CASE WHEN $1::varchar = 'pret' THEN COALESCE(ready_at, NOW()) ELSE NULL END
        WHERE id = $2 AND ticket_id IS NOT NULL
-       RETURNING ticket_id`,
+       RETURNING ticket_id, order_id`,
       [status, id]
     );
     if (result.rows.length === 0) {
@@ -79,6 +80,7 @@ router.put('/items/:id/status', async (req: Request, res: Response) => {
     }
     await refreshTicket(client, result.rows[0].ticket_id);
     await client.query('COMMIT');
+    if (status === 'pret') notifyDishesReady(result.rows[0].order_id);
     return res.json({ id, status });
   } catch (error) {
     await client.query('ROLLBACK');
@@ -98,7 +100,7 @@ router.put('/tickets/:id/ready', async (req: Request, res: Response) => {
     await client.query('BEGIN');
     const result = await client.query(
       `UPDATE order_items SET kitchen_status = 'pret', ready_at = COALESCE(ready_at, NOW())
-       WHERE ticket_id = $1 RETURNING id`,
+       WHERE ticket_id = $1 RETURNING id, order_id`,
       [id]
     );
     if (result.rows.length === 0) {
@@ -107,6 +109,7 @@ router.put('/tickets/:id/ready', async (req: Request, res: Response) => {
     }
     await refreshTicket(client, id);
     await client.query('COMMIT');
+    notifyDishesReady(result.rows[0].order_id);
     return res.json({ id, done: true });
   } catch (error) {
     await client.query('ROLLBACK');

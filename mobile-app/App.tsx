@@ -14,6 +14,10 @@ import { Inter_600SemiBold } from '@expo-google-fonts/inter';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import AppNavigator from './src/navigation/AppNavigator';
+import { registerServiceWorker } from './src/push';
+
+// Service worker : reçoit les notifications, même app fermée (version web)
+registerServiceWorker();
 
 export default function App() {
   // Polices de la charte Carthage (les mêmes que sur les boîtes et le menu)

@@ -3,6 +3,7 @@ import { Pool, PoolClient } from 'pg';
 import pool from '../database';
 import { requireRole } from '../middleware/auth';
 import { parseId, parsePrice } from '../validate';
+import { notifyNewTicket } from '../push';
 
 const router = Router();
 
@@ -161,6 +162,7 @@ router.post('/', requireRole('serveur'), async (req: Request, res: Response) => 
     );
 
     await client.query('COMMIT');
+    if (ticketId) notifyNewTicket(ticketId);
     const saved = totalResult.rows[0];
     console.log(
       `[ORDERS] Commande #${saved.id} ${isNewOrder ? 'créée' : 'complétée'} pour la table ${tableId} — total ${saved.total} €`

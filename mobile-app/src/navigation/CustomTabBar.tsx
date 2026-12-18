@@ -13,12 +13,13 @@ interface Props {
   onEditProduct: () => void;
   onManageTables: () => void;
   isAdmin: boolean;
+  onNotifications: () => void;
   onManageUsers: () => void;
 }
 
 const CustomTabBar: React.FC<Props> = ({
   roles, activeTab, onTabChange, username, onLogout, onAddProduct, onEditProduct, onManageTables,
-  isAdmin, onManageUsers,
+  isAdmin, onManageUsers, onNotifications,
 }) => {
   const isDualRole = roles.includes('serveur') && roles.includes('cuisine');
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -116,6 +117,13 @@ const CustomTabBar: React.FC<Props> = ({
                 <View style={styles.divider} />
               </>
             )}
+
+            <TouchableOpacity style={styles.sidebarItem} onPress={() => handleAction(onNotifications)}>
+              <Text style={styles.sidebarIcon}>🔔</Text>
+              <Text style={styles.sidebarLabel}>Notifications</Text>
+            </TouchableOpacity>
+
+            <View style={styles.divider} />
 
             <TouchableOpacity
               style={[styles.sidebarItem, styles.sidebarItemDanger]}
