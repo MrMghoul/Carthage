@@ -21,7 +21,8 @@ interface OrderItem {
   quantity: number;
   price: number;
   paidQuantity: number; // exemplaires déjà payés « par plat »
-  status: 'en_attente' | 'en_cours' | 'terminé';
+  status: 'a_faire' | 'en_preparation' | 'pret' | null; // statut en cuisine (null : hors cuisine)
+  note: string | null;
 }
 
 interface Payment {
@@ -75,7 +76,8 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
         quantity: parseInt(item.quantity, 10) || 1,
         price: parseFloat(item.price) || 0,
         paidQuantity: parseInt(item.paid_quantity, 10) || 0,
-        status: item.status || 'en_attente',
+        status: item.kitchen_status ?? null,
+        note: item.note ?? null,
       }))
     );
     setPayments(
@@ -111,30 +113,31 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
     return unsubscribe;
   }, [fetchOrder, navigation]);
 
-  const getStatusColor = (status: string) => {
+  // Statut en cuisine d'un plat (les plats hors cuisine n'en ont pas)
+  const getStatusColor = (status: OrderItem['status']) => {
     switch (status) {
-      case 'en_attente': return colors.danger;
-      case 'en_cours': return colors.warning;
-      case 'terminé': return colors.success;
-      default: return colors.mutedLight;
+      case 'a_faire': return colors.mutedLight;
+      case 'en_preparation': return colors.warning;
+      case 'pret': return colors.success;
+      default: return colors.primary;
     }
   };
 
-  const getStatusText = (status: string) => {
+  const getStatusText = (status: OrderItem['status']) => {
     switch (status) {
-      case 'en_attente': return 'En attente';
-      case 'en_cours': return 'En cours';
-      case 'terminé': return 'Terminé';
-      default: return 'Inconnu';
+      case 'a_faire': return 'En attente cuisine';
+      case 'en_preparation': return 'En préparation';
+      case 'pret': return 'Prêt à servir';
+      default: return '';
     }
   };
 
-  const getStatusIcon = (status: string) => {
+  const getStatusIcon = (status: OrderItem['status']) => {
     switch (status) {
-      case 'en_attente': return '⏰';
-      case 'en_cours': return '🍳';
-      case 'terminé': return '✅';
-      default: return '❓';
+      case 'a_faire': return '⏳';
+      case 'en_preparation': return '🍳';
+      case 'pret': return '🍽️';
+      default: return '';
     }
   };
 
@@ -301,15 +304,20 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
                       {euros(item.price * item.quantity)}
                     </Text>
                   </View>
+                  {!!item.note && <Text style={styles.itemNote}>📝 {item.note}</Text>}
                   <View style={styles.itemStatus}>
                     {allPaid ? (
                       <Text style={styles.paidBadge}>✓ Payé</Text>
                     ) : (
                       <>
-                        <Text style={styles.statusIcon}>{getStatusIcon(item.status)}</Text>
-                        <Text style={[styles.statusText, { color: getStatusColor(item.status) }]}>
-                          {getStatusText(item.status)}
-                        </Text>
+                        {item.status && (
+                          <>
+                            <Text style={styles.statusIcon}>{getStatusIcon(item.status)}</Text>
+                            <Text style={[styles.statusText, { color: getStatusColor(item.status) }]}>
+                              {getStatusText(item.status)}
+                            </Text>
+                          </>
+                        )}
                         {item.paidQuantity > 0 && (
                           <Text style={styles.partialBadge}>
                             {item.paidQuantity} payé{item.paidQuantity > 1 ? 's' : ''}
@@ -514,6 +522,12 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: 'bold',
     color: colors.ink,
+  },
+  itemNote: {
+    fontSize: 13,
+    color: colors.muted,
+    marginTop: -4,
+    marginBottom: 6,
   },
   itemStatus: {
     flexDirection: 'row',

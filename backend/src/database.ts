@@ -92,6 +92,36 @@ export const initDatabase = async (): Promise<void> => {
   await pool.query(`ALTER TABLE order_items ADD COLUMN IF NOT EXISTS paid_quantity INT NOT NULL DEFAULT 0;`);
   await pool.query(`ALTER TABLE payments ADD COLUMN IF NOT EXISTS description TEXT;`);
 
+  // ── Cuisine ──
+  // Un produit est « à préparer en cuisine » ou non (boissons, pâtisseries prêtes…).
+  // Produits existants : tout sauf les boissons part en cuisine.
+  await pool.query(`ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS kitchen BOOLEAN;`);
+  await pool.query(`UPDATE menu_items SET kitchen = (category <> 'boissons') WHERE kitchen IS NULL;`);
+  await pool.query(`ALTER TABLE menu_items ALTER COLUMN kitchen SET DEFAULT TRUE;`);
+  await pool.query(`ALTER TABLE menu_items ALTER COLUMN kitchen SET NOT NULL;`);
+
+  // Un « bon » de cuisine = un envoi de plats pour une table (le premier, puis chaque ajout)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS kitchen_tickets (
+      id SERIAL PRIMARY KEY,
+      order_id INT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+      table_id INT NOT NULL REFERENCES tables(id) ON DELETE CASCADE,
+      is_addition BOOLEAN NOT NULL DEFAULT FALSE,
+      created_by INT REFERENCES users(id) ON DELETE SET NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+      done_at TIMESTAMP
+    );
+  `);
+
+  // Chaque plat commandé : sa note (« sans piment »), son bon et son statut en cuisine
+  // (a_faire → en_preparation → pret). Les plats hors cuisine n'ont ni bon ni statut.
+  await pool.query(`ALTER TABLE order_items ADD COLUMN IF NOT EXISTS note TEXT;`);
+  await pool.query(
+    `ALTER TABLE order_items ADD COLUMN IF NOT EXISTS ticket_id INT REFERENCES kitchen_tickets(id) ON DELETE SET NULL;`
+  );
+  await pool.query(`ALTER TABLE order_items ADD COLUMN IF NOT EXISTS kitchen_status VARCHAR(20);`);
+  await pool.query(`ALTER TABLE order_items ADD COLUMN IF NOT EXISTS ready_at TIMESTAMP;`);
+
   console.log('Base de données initialisée');
 };
 

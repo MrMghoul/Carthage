@@ -1,316 +1,377 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
-  FlatList,
+  ScrollView,
+  ActivityIndicator,
+  Platform,
 } from 'react-native';
 import { apiFetch } from '../api';
+import { showAlert } from '../alert';
 import { colors, fonts } from '../theme';
 
-interface OrderItem {
+type Status = 'a_faire' | 'en_preparation' | 'pret';
+
+interface TicketItem {
   id: number;
-  dishName: string;
+  name: string;
   quantity: number;
-  specialInstructions?: string;
-  status: 'en_attente' | 'en_cours' | 'terminé';
+  note: string | null;
+  status: Status;
 }
 
-interface KitchenOrder {
+interface Ticket {
   id: number;
-  tableNumber: string;
-  orderTime: string;
-  items: OrderItem[];
-  priority: 'normale' | 'urgente';
+  table_number: string;
+  is_addition: boolean;
+  created_at: string;
+  done_at: string | null;
+  age_seconds: number; // ancienneté du bon au moment du chargement
+  items: TicketItem[];
 }
 
 interface KitchenScreenProps {
   navigation: any;
 }
 
-const KitchenScreen: React.FC<KitchenScreenProps> = ({ navigation: _navigation }) => {
-  const [orders, setOrders] = useState<KitchenOrder[]>([]);
+const REFRESH_MS = 7000;   // nouveaux bons vérifiés toutes les 7 secondes
+const WARN_MIN = 15;       // minuteur orange
+const LATE_MIN = 25;       // minuteur rouge
 
-  useEffect(() => {
-    // Récupérer les commandes en cours depuis le backend
-    const fetchOrders = async () => {
-      try {
-        const response = await apiFetch(`/api/orders/all`);
-        const data = await response.json();
-        const formattedOrders = data.map((order: any) => ({
-        id: order.id,
-        tableNumber: order.table_number, // adaptation ici
-        orderTime: new Date(order.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
-        priority: order.priority || 'normale',
-        items: order.items.map((item: any) => ({
-          id: item.id,
-          dishName: item.name, // adaptation ici
-          quantity: item.quantity,
-          status: item.status || 'en_attente',
-          specialInstructions: item.special_instructions
-        }))
-      }));
+const NEXT: Record<Status, Status> = { a_faire: 'en_preparation', en_preparation: 'pret', pret: 'a_faire' };
+const STATUS_LABEL: Record<Status, string> = { a_faire: 'À faire', en_preparation: 'En préparation', pret: 'Prêt' };
+const STATUS_ICON: Record<Status, string> = { a_faire: '⏳', en_preparation: '🍳', pret: '✅' };
 
-      setOrders(formattedOrders);
-    } catch (error) {
-      console.error('[KITCHEN] Erreur lors du chargement des commandes:', error);
+// ── Son « ding » (version web : l'iPhone exige un appui pour autoriser le son) ──
+let audioContext: any = null;
+const playDing = () => {
+  if (!audioContext) return;
+  const now = audioContext.currentTime;
+  [880, 1320].forEach((freq, i) => {
+    const osc = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.0001, now + i * 0.18);
+    gain.gain.exponentialRampToValueAtTime(0.4, now + i * 0.18 + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.18 + 0.35);
+    osc.connect(gain).connect(audioContext.destination);
+    osc.start(now + i * 0.18);
+    osc.stop(now + i * 0.18 + 0.4);
+  });
+};
+const canPlaySound = Platform.OS === 'web' && typeof window !== 'undefined' &&
+  !!((window as any).AudioContext || (window as any).webkitAudioContext);
+
+const KitchenScreen: React.FC<KitchenScreenProps> = () => {
+  const [active, setActive] = useState<Ticket[]>([]);
+  const [recent, setRecent] = useState<Ticket[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [offline, setOffline] = useState(false);
+  const [showRecent, setShowRecent] = useState(false);
+  const [soundOn, setSoundOn] = useState(false);
+  const [, setTick] = useState(0); // fait avancer les minuteurs
+
+  const fetchedAt = useRef(Date.now());    // moment du dernier chargement
+  const knownIds = useRef<Set<number> | null>(null);
+  const soundRef = useRef(false);
+  soundRef.current = soundOn;
+
+  const fetchTickets = useCallback(async () => {
+    // Inutile de recharger quand l'app est en arrière-plan
+    if (Platform.OS === 'web' && typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    try {
+      const res = await apiFetch('/api/kitchen/tickets');
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      fetchedAt.current = Date.now();
+
+      // Nouveau bon arrivé depuis le dernier chargement → ding
+      const ids = new Set<number>(data.active.map((t: Ticket) => t.id));
+      if (knownIds.current && soundRef.current) {
+        for (const id of ids) {
+          if (!knownIds.current.has(id)) { playDing(); break; }
+        }
+      }
+      knownIds.current = new Set([...(knownIds.current ?? []), ...ids]);
+
+      setActive(data.active);
+      setRecent(data.recent);
+      setOffline(false);
+    } catch {
+      setOffline(true);
+    } finally {
+      setLoading(false);
     }
-  };
-
-  fetchOrders();
   }, []);
 
+  useEffect(() => {
+    fetchTickets();
+    const refresh = setInterval(fetchTickets, REFRESH_MS);
+    const timers = setInterval(() => setTick(t => t + 1), 30000);
+    return () => { clearInterval(refresh); clearInterval(timers); };
+  }, [fetchTickets]);
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'en_attente': return colors.danger;
-      case 'en_cours': return colors.warning;
-      case 'terminé': return colors.success;
-      default: return colors.mutedLight;
+  const enableSound = () => {
+    if (!canPlaySound) return;
+    if (soundOn) { setSoundOn(false); return; }
+    const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext;
+    audioContext = audioContext ?? new Ctx();
+    audioContext.resume?.();
+    playDing(); // l'appui débloque le son sur iPhone, et permet de vérifier le volume
+    setSoundOn(true);
+  };
+
+  // Ancienneté donnée par le serveur + temps écoulé depuis le chargement
+  const minutesSince = (ticket: Ticket) =>
+    Math.max(0, Math.floor((ticket.age_seconds + (Date.now() - fetchedAt.current) / 1000) / 60));
+
+  // Toucher un plat : À faire → En préparation → Prêt → À faire
+  const cycleItem = async (ticket: Ticket, item: TicketItem) => {
+    const status = NEXT[item.status];
+    setActive(prev => prev.map(t => t.id !== ticket.id ? t : {
+      ...t, items: t.items.map(i => (i.id === item.id ? { ...i, status } : i)),
+    }));
+    try {
+      const res = await apiFetch(`/api/kitchen/items/${item.id}/status`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      });
+      if (!res.ok) throw new Error();
+    } catch {
+      showAlert('Erreur', 'Le statut n’a pas pu être enregistré.');
     }
+    fetchTickets();
   };
 
-  const getStatusIcon = (status: string) => {
-    switch (status) {
-      case 'en_attente': return '⏰';
-      case 'en_cours': return '🍳';
-      case 'terminé': return '✅';
-      default: return '❓';
+  const ticketAction = async (ticket: Ticket, action: 'ready' | 'reopen') => {
+    try {
+      const res = await apiFetch(`/api/kitchen/tickets/${ticket.id}/${action}`, { method: 'PUT' });
+      if (!res.ok) throw new Error();
+    } catch {
+      showAlert('Erreur', 'Impossible de mettre à jour le bon.');
     }
+    fetchTickets();
   };
 
-  const getPriorityColor = (priority: string) => {
-    return priority === 'urgente' ? colors.danger : colors.primary;
-  };
+  const renderTicket = (ticket: Ticket) => {
+    const minutes = minutesSince(ticket);
+    const timerColor = minutes >= LATE_MIN ? colors.danger : minutes >= WARN_MIN ? colors.warning : colors.muted;
+    return (
+      <View key={ticket.id} style={[styles.ticket, { borderLeftColor: minutes >= WARN_MIN ? timerColor : colors.primary }]}>
+        <View style={styles.ticketHeader}>
+          <View style={styles.ticketTitleRow}>
+            <Text style={styles.ticketTable}>TABLE {ticket.table_number}</Text>
+            {ticket.is_addition && <Text style={styles.additionBadge}>AJOUT</Text>}
+          </View>
+          <Text style={[styles.timer, { color: timerColor }]}>
+            {minutes === 0 ? 'à l’instant' : `il y a ${minutes} min`}
+          </Text>
+        </View>
 
-  const handleItemStatusChange = (orderId: number, itemId: number) => {
-    setOrders(prevOrders => 
-      prevOrders.map(order => 
-        order.id === orderId 
-          ? {
-              ...order,
-              items: order.items.map(item => 
-                item.id === itemId 
-                  ? { 
-                      ...item, 
-                      status: item.status === 'en_attente' ? 'en_cours' : 
-                              item.status === 'en_cours' ? 'terminé' : 'en_attente'
-                    }
-                  : item
-              )
-            }
-          : order
-      )
+        {ticket.items.map(item => (
+          <TouchableOpacity
+            key={item.id}
+            style={[styles.itemRow, item.status === 'pret' && styles.itemRowReady]}
+            onPress={() => cycleItem(ticket, item)}
+            accessibilityRole="button"
+            accessibilityLabel={`${item.quantity} ${item.name}, ${STATUS_LABEL[item.status]}. Toucher pour passer à ${STATUS_LABEL[NEXT[item.status]]}`}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.itemName, item.status === 'pret' && styles.itemNameReady]}>
+                {item.quantity}x {item.name}
+              </Text>
+              {!!item.note && <Text style={styles.itemNote}>📝 {item.note}</Text>}
+            </View>
+            <View style={[styles.statusPill, styles[`pill_${item.status}`]]}>
+              <Text style={[styles.statusText, styles[`pillText_${item.status}`]]}>
+                {STATUS_ICON[item.status]} {STATUS_LABEL[item.status]}
+              </Text>
+            </View>
+          </TouchableOpacity>
+        ))}
+
+        <TouchableOpacity style={styles.readyBtn} onPress={() => ticketAction(ticket, 'ready')}>
+          <Text style={styles.readyBtnText}>✅ Tout prêt</Text>
+        </TouchableOpacity>
+      </View>
     );
   };
 
-  const renderOrderItem = (item: OrderItem, orderId: number) => (
-    <TouchableOpacity 
-      key={item.id}
-      style={[styles.orderItem, { borderLeftColor: getStatusColor(item.status) }]}
-      onPress={() => handleItemStatusChange(orderId, item.id)}
-    >
-      <View style={styles.itemHeader}>
-        <Text style={styles.itemName}>
-          {item.quantity}x {item.dishName}
-        </Text>
-        <View style={styles.statusContainer}>
-          <Text style={styles.statusIcon}>{getStatusIcon(item.status)}</Text>
-          <Text style={[styles.itemStatus, { color: getStatusColor(item.status) }]}>
-            {item.status.replace('_', ' ').toUpperCase()}
-          </Text>
-        </View>
-      </View>
-      
-      {item.specialInstructions && (
-        <Text style={styles.instructions}>
-          📝 {item.specialInstructions}
-        </Text>
-      )}
-    </TouchableOpacity>
-  );
-
-  const renderOrder = ({ item }: { item: KitchenOrder }) => (
-    <View style={[styles.orderCard, { borderTopColor: getPriorityColor(item.priority) }]}>
-      <View style={styles.orderHeader}>
-        <View>
-          <Text style={styles.tableNumber}>Table {item.tableNumber}</Text>
-          <Text style={styles.orderTime}>Commande: {item.orderTime}</Text>
-        </View>
-        
-        {item.priority === 'urgente' && (
-          <View style={styles.urgentBadge}>
-            <Text style={styles.urgentText}>🚨 URGENT</Text>
-          </View>
+  return (
+    <View style={styles.container}>
+      <View style={styles.topBar}>
+        <Text style={styles.sectionTitle}>Bons en cours ({active.length})</Text>
+        {canPlaySound && (
+          <TouchableOpacity
+            style={[styles.soundBtn, soundOn && styles.soundBtnOn]}
+            onPress={enableSound}
+            accessibilityLabel={soundOn ? 'Couper le son' : 'Activer le son'}
+          >
+            <Text style={[styles.soundText, soundOn && styles.soundTextOn]}>
+              {soundOn ? '🔔 Son activé' : '🔕 Activer le son'}
+            </Text>
+          </TouchableOpacity>
         )}
       </View>
 
-      <View style={styles.itemsList}>
-        {item.items.map(orderItem => renderOrderItem(orderItem, item.id))}
-      </View>
-      
-      <View style={styles.orderProgress}>
-        <Text style={styles.progressText}>
-          Terminés: {item.items.filter(i => i.status === 'terminé').length} / {item.items.length}
-        </Text>
-      </View>
-    </View>
-  );
+      {offline && <Text style={styles.offline}>Connexion au serveur… nouvel essai dans quelques secondes</Text>}
 
-  return (
-    <View style={styles.container}>
-      <View style={styles.content}>
-        <Text style={styles.sectionTitle}>
-          Commandes en cours ({orders.length})
-        </Text>
-        
-        <FlatList
-          data={orders}
-          renderItem={renderOrder}
-          keyExtractor={(item) => item.id.toString()}
-          style={styles.ordersList}
-          contentContainerStyle={styles.ordersContainer}
-          showsVerticalScrollIndicator={false}
-        />
-      </View>
+      {loading ? (
+        <ActivityIndicator style={{ marginTop: 40 }} size="large" color={colors.primary} />
+      ) : (
+        <ScrollView contentContainerStyle={styles.list}>
+          {active.length === 0 && (
+            <Text style={styles.empty}>Aucune commande en attente 👌</Text>
+          )}
+          {active.map(renderTicket)}
+
+          {recent.length > 0 && (
+            <View style={styles.recentBox}>
+              <TouchableOpacity onPress={() => setShowRecent(v => !v)}>
+                <Text style={styles.recentTitle}>
+                  {showRecent ? '▼' : '▶'} Prêts récemment ({recent.length})
+                </Text>
+              </TouchableOpacity>
+              {showRecent && recent.map(ticket => (
+                <View key={ticket.id} style={styles.recentRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.recentTable}>
+                      Table {ticket.table_number}{ticket.is_addition ? ' (ajout)' : ''}
+                    </Text>
+                    <Text style={styles.recentItems} numberOfLines={1}>
+                      {ticket.items.map(i => `${i.quantity}x ${i.name}`).join(', ')}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    style={styles.undoBtn}
+                    onPress={() => ticketAction(ticket, 'reopen')}
+                    accessibilityLabel={`Remettre en préparation la table ${ticket.table_number}`}
+                  >
+                    <Text style={styles.undoText}>Annuler</Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </View>
+          )}
+        </ScrollView>
+      )}
     </View>
   );
 };
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.sand,
-  },
-  header: {
+const styles: any = StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.sand },
+  topBar: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 15,
-    backgroundColor: colors.danger,
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 8,
+    gap: 8,
   },
-  title: { fontFamily: fonts.title,
-    fontSize: 24,
-    color: 'white',
-  },
-  logoutButton: {
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    paddingHorizontal: 15,
+  sectionTitle: { fontFamily: fonts.title, fontSize: 22, color: colors.ink },
+  soundBtn: {
+    paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: colors.primary,
   },
-  logoutText: {
-    color: 'white',
-    fontSize: 14,
+  soundBtnOn: { backgroundColor: colors.primary },
+  soundText: { fontSize: 13, fontWeight: '700', color: colors.primary },
+  soundTextOn: { color: 'white' },
+  offline: {
+    marginHorizontal: 16,
+    padding: 8,
+    borderRadius: 8,
+    backgroundColor: colors.dangerLight,
+    color: colors.danger,
+    fontSize: 13,
+    textAlign: 'center',
   },
-  content: {
-    flex: 1,
-    padding: 20,
-  },
-  sectionTitle: { fontFamily: fonts.title,
-    fontSize: 22,
-    color: colors.ink,
-    marginBottom: 15,
-  },
-  ordersList: {
-    flex: 1,
-  },
-  ordersContainer: {
-    paddingBottom: 20,
-  },
-  orderCard: {
+  list: { padding: 16, paddingBottom: 40 },
+  empty: { textAlign: 'center', color: colors.muted, fontSize: 16, marginTop: 40 },
+  ticket: {
     backgroundColor: 'white',
-    borderRadius: 12,
-    padding: 15,
-    marginBottom: 15,
-    borderTopWidth: 4,
+    borderRadius: 14,
+    borderLeftWidth: 6,
+    padding: 14,
+    marginBottom: 14,
     shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.1,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
     shadowRadius: 4,
     elevation: 3,
   },
-  orderHeader: {
+  ticketHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 15,
+    marginBottom: 8,
   },
-  tableNumber: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: colors.ink,
-  },
-  orderTime: {
-    fontSize: 14,
-    color: colors.muted,
-  },
-  urgentBadge: {
-    backgroundColor: colors.danger,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 15,
-  },
-  urgentText: {
+  ticketTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  ticketTable: { fontSize: 18, fontWeight: '800', color: colors.ink, letterSpacing: 0.5 },
+  additionBadge: {
+    fontSize: 11,
+    fontWeight: '800',
     color: 'white',
-    fontSize: 12,
-    fontWeight: 'bold',
+    backgroundColor: colors.warning,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+    overflow: 'hidden',
   },
-  itemsList: {
-    marginBottom: 15,
+  timer: { fontSize: 14, fontWeight: '700' },
+  itemRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 12,
+    borderTopWidth: 1,
+    borderTopColor: colors.sandDeep,
   },
-  orderItem: {
-    backgroundColor: colors.sand,
-    borderRadius: 8,
+  itemRowReady: { opacity: 0.6 },
+  itemName: { fontSize: 17, fontWeight: '700', color: colors.ink },
+  itemNameReady: { textDecorationLine: 'line-through' },
+  itemNote: { fontSize: 14, color: colors.danger, fontWeight: '600', marginTop: 3 },
+  statusPill: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 16 },
+  statusText: { fontSize: 13, fontWeight: '700' },
+  pill_a_faire: { backgroundColor: colors.sandDeep },
+  pillText_a_faire: { color: colors.muted },
+  pill_en_preparation: { backgroundColor: colors.primaryLight },
+  pillText_en_preparation: { color: colors.primary },
+  pill_pret: { backgroundColor: colors.successLight },
+  pillText_pret: { color: colors.success },
+  readyBtn: {
+    marginTop: 10,
+    backgroundColor: colors.success,
+    borderRadius: 12,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  readyBtnText: { color: 'white', fontSize: 17, fontWeight: '800' },
+  recentBox: { marginTop: 10 },
+  recentTitle: { fontSize: 16, fontWeight: '700', color: colors.muted, paddingVertical: 10 },
+  recentRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: colors.ivory,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.sandDark,
     padding: 12,
     marginBottom: 8,
-    borderLeftWidth: 4,
   },
-  itemHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  itemName: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: colors.ink,
-    flex: 1,
-  },
-  statusContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  statusIcon: {
-    fontSize: 16,
-    marginRight: 5,
-  },
-  itemStatus: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  instructions: {
-    fontSize: 14,
-    color: colors.warning,
-    marginTop: 5,
-    fontStyle: 'italic',
-  },
-  orderProgress: {
-    backgroundColor: colors.sandDark,
-    padding: 10,
-    borderRadius: 8,
-  },
-  progressText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.ink,
-    textAlign: 'center',
-  },
+  recentTable: { fontSize: 15, fontWeight: '700', color: colors.ink },
+  recentItems: { fontSize: 13, color: colors.muted, marginTop: 2 },
+  undoBtn: { paddingHorizontal: 12, paddingVertical: 10, borderRadius: 8, backgroundColor: colors.sandDeep },
+  undoText: { fontSize: 14, fontWeight: '700', color: colors.ink },
 });
 
 export default KitchenScreen;

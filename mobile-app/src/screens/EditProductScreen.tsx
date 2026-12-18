@@ -15,6 +15,7 @@ import { showAlert } from '../alert';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiFetch } from '../api';
 import { colors, fonts } from '../theme';
+import KitchenToggle from '../components/KitchenToggle';
 import VariantsEditor, { VariantDraft, parseDraftPrice } from '../components/VariantsEditor';
 
 interface Product {
@@ -24,6 +25,7 @@ interface Product {
   price: number;
   category: string;
   available: boolean;
+  kitchen: boolean; // à préparer en cuisine
   parent_id: number | null; // renseigné pour un sous-produit (ex. Coca → Soda)
 }
 
@@ -43,6 +45,7 @@ const EditProductScreen: React.FC<EditProductScreenProps> = ({ navigation }) => 
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
   const [category, setCategory] = useState('plats');
+  const [kitchen, setKitchen] = useState(true);
   const [available, setAvailable] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -78,6 +81,7 @@ const EditProductScreen: React.FC<EditProductScreenProps> = ({ navigation }) => 
     setPrice(product.price.toString());
     setCategory(product.category);
     setAvailable(product.available);
+    setKitchen(product.kitchen !== false);
     setVariants(
       childrenOf(product.id).map(c => ({
         key: `id-${c.id}`,
@@ -157,6 +161,7 @@ const EditProductScreen: React.FC<EditProductScreenProps> = ({ navigation }) => 
           price: priceNum,
           category,
           available,
+          kitchen,
         }),
       });
 
@@ -266,6 +271,10 @@ const EditProductScreen: React.FC<EditProductScreenProps> = ({ navigation }) => 
                   {available ? '✅ Disponible' : '❌ Indisponible'}
                 </Text>
               </TouchableOpacity>
+            </View>
+
+            <View style={styles.field}>
+              <KitchenToggle value={kitchen} onChange={setKitchen} />
             </View>
 
             <View style={styles.field}>

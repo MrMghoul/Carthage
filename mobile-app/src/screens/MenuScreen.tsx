@@ -8,6 +8,7 @@ import {
   Modal,
   ActivityIndicator,
   ScrollView,
+  TextInput,
 } from 'react-native';
 import { showAlert } from '../alert';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -26,7 +27,7 @@ interface MenuItem {
 
 interface CartItem extends MenuItem {
   quantity: number;
-  specialInstructions?: string;
+  note?: string; // pour la cuisine, ex. « sans piment »
 }
 
 interface MenuScreenProps {
@@ -73,6 +74,11 @@ const MenuScreen: React.FC<MenuScreenProps> = ({ navigation, route }) => {
   // Un choix est ajouté sous le nom « Produit (choix) », comme sur la commande
   const addChoice = (parent: MenuItem, choice: MenuItem) =>
     addToCart({ ...choice, name: `${parent.name} (${choice.name})` });
+
+  // Ligne du récap dont la note est ouverte
+  const [noteOpen, setNoteOpen] = useState<number | null>(null);
+  const setNote = (itemId: number, note: string) =>
+    setCart(prev => prev.map(c => (c.id === itemId ? { ...c, note } : c)));
 
   const cartQuantity = (itemId: number) => cart.find(c => c.id === itemId)?.quantity ?? 0;
 
@@ -121,6 +127,7 @@ const MenuScreen: React.FC<MenuScreenProps> = ({ navigation, route }) => {
             name: item.name,
             price: item.price,
             quantity: item.quantity,
+            ...(item.note?.trim() ? { note: item.note.trim() } : {}),
           })),
         }),
       });
@@ -295,10 +302,19 @@ const MenuScreen: React.FC<MenuScreenProps> = ({ navigation, route }) => {
 
             <ScrollView style={styles.recapList} showsVerticalScrollIndicator={false}>
               {cart.map(item => (
-                <View key={item.id} style={styles.recapRow}>
+                <View key={item.id} style={styles.recapItem}>
+                <View style={styles.recapRow}>
                   <View style={styles.recapInfo}>
                     <Text style={styles.recapName}>{item.name}</Text>
                     <Text style={styles.recapPrice}>{item.price.toFixed(2)} € / unité</Text>
+                    <TouchableOpacity
+                      onPress={() => setNoteOpen(noteOpen === item.id ? null : item.id)}
+                      accessibilityLabel={`Note pour ${item.name}`}
+                    >
+                      <Text style={[styles.noteLink, !!item.note?.trim() && styles.noteLinkFilled]} numberOfLines={1}>
+                        📝 {item.note?.trim() ? item.note.trim() : 'Ajouter une note'}
+                      </Text>
+                    </TouchableOpacity>
                   </View>
                   <View style={styles.recapQty}>
                     <TouchableOpacity style={styles.qtyBtn} onPress={() => removeFromCart(item.id)}>
@@ -310,6 +326,21 @@ const MenuScreen: React.FC<MenuScreenProps> = ({ navigation, route }) => {
                     </TouchableOpacity>
                   </View>
                   <Text style={styles.recapSubtotal}>{(item.price * item.quantity).toFixed(2)} €</Text>
+                </View>
+                {noteOpen === item.id && (
+                  <TextInput
+                    style={styles.noteInput}
+                    value={item.note ?? ''}
+                    onChangeText={text => setNote(item.id, text)}
+                    placeholder="ex : un sans piment, bien cuit…"
+                    placeholderTextColor={colors.placeholder}
+                    maxLength={200}
+                    autoFocus
+                    returnKeyType="done"
+                    onSubmitEditing={() => setNoteOpen(null)}
+                    accessibilityLabel={`Note pour ${item.name}`}
+                  />
+                )}
                 </View>
               ))}
             </ScrollView>
@@ -475,8 +506,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.sandDeep,
   },
   recapInfo: { flex: 1 },
   recapName: { fontSize: 15, fontWeight: '600', color: colors.ink },
@@ -492,6 +521,23 @@ const styles = StyleSheet.create({
   },
   qtyBtnText: { color: 'white', fontSize: 16, fontWeight: 'bold' },
   qtyValue: { fontSize: 16, fontWeight: 'bold', color: colors.ink, minWidth: 24, textAlign: 'center' },
+  recapItem: {
+    borderBottomWidth: 1,
+    borderBottomColor: colors.sandDeep,
+  },
+  noteLink: { fontSize: 13, color: colors.primary, marginTop: 4 },
+  noteLinkFilled: { fontWeight: '700' },
+  noteInput: {
+    backgroundColor: colors.sand,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.sandDark,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 15,
+    color: colors.ink,
+    marginBottom: 12,
+  },
   recapSubtotal: { fontSize: 15, fontWeight: 'bold', color: colors.ink, minWidth: 64, textAlign: 'right' },
   modalFooter: {
     paddingHorizontal: 20,

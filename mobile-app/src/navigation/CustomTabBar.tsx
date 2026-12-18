@@ -43,7 +43,6 @@ const CustomTabBar: React.FC<Props> = ({
         <View style={styles.tabs}>
           {tabs.map((tab) => {
             const isFocused = activeTab === tab;
-            const isCuisineTab = tab === 'Cuisine';
             return (
               <TouchableOpacity
                 key={tab}
@@ -51,13 +50,13 @@ const CustomTabBar: React.FC<Props> = ({
                   styles.tab,
                   isFocused && styles.tabActive,
                   !isDualRole && styles.tabSingle,
-                  isCuisineTab && styles.tabDisabled,
                 ]}
-                onPress={() => !isCuisineTab && isDualRole && onTabChange(tab)}
-                activeOpacity={isDualRole && !isCuisineTab ? 0.7 : 1}
-                disabled={isCuisineTab}
+                onPress={() => isDualRole && onTabChange(tab)}
+                activeOpacity={isDualRole ? 0.7 : 1}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: isFocused }}
               >
-                <Text style={[styles.tabText, isFocused && styles.tabTextActive, isCuisineTab && styles.tabTextDisabled]}>
+                <Text style={[styles.tabText, isFocused && styles.tabTextActive]}>
                   {getRoleLabel(tab)}
                 </Text>
                 {!isDualRole && username && (

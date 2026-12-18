@@ -14,6 +14,7 @@ import { showAlert } from '../alert';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiFetch } from '../api';
 import { colors, fonts } from '../theme';
+import KitchenToggle from '../components/KitchenToggle';
 import VariantsEditor, { VariantDraft, newVariant, parseDraftPrice } from '../components/VariantsEditor';
 
 interface AddProductScreenProps {
@@ -27,6 +28,13 @@ const AddProductScreen: React.FC<AddProductScreenProps> = ({ navigation }) => {
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
   const [category, setCategory] = useState('plats');
+  // À préparer en cuisine : suit la catégorie (tout sauf les boissons) tant qu'on n'y a pas touché
+  const [kitchen, setKitchen] = useState(true);
+  const [kitchenTouched, setKitchenTouched] = useState(false);
+  const chooseCategory = (cat: string) => {
+    setCategory(cat);
+    if (!kitchenTouched) setKitchen(cat !== 'boissons');
+  };
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   // Sous-produits (ex. Soda → Coca, Oasis ; Beignet → sucre, miel, nature)
@@ -71,6 +79,7 @@ const AddProductScreen: React.FC<AddProductScreenProps> = ({ navigation }) => {
           description: description.trim(),
           price: priceNum,
           category,
+          kitchen,
           ...(hasVariants ? { variants: variantPayload } : {}),
         }),
       });
@@ -159,7 +168,7 @@ const AddProductScreen: React.FC<AddProductScreenProps> = ({ navigation }) => {
                 <TouchableOpacity
                   key={cat}
                   style={[styles.catBtn, category === cat && styles.catBtnActive]}
-                  onPress={() => setCategory(cat)}
+                  onPress={() => chooseCategory(cat)}
                 >
                   <Text style={[styles.catText, category === cat && styles.catTextActive]}>
                     {cat.charAt(0).toUpperCase() + cat.slice(1)}
@@ -167,6 +176,11 @@ const AddProductScreen: React.FC<AddProductScreenProps> = ({ navigation }) => {
                 </TouchableOpacity>
               ))}
             </View>
+          </View>
+
+          {/* Cuisine */}
+          <View style={styles.field}>
+            <KitchenToggle value={kitchen} onChange={v => { setKitchen(v); setKitchenTouched(true); }} />
           </View>
 
           {/* Sous-produits */}

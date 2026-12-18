@@ -7,7 +7,8 @@ import menuRoutes from './routes/menu';
 import tablesRoutes from './routes/tables';
 import ordersRoutes from './routes/orders';
 import usersRoutes from './routes/users';
-import { requireAuth, requireAdmin, getJwtSecret } from './middleware/auth';
+import kitchenRoutes from './routes/kitchen';
+import { requireAuth, requireAdmin, requireRole, getJwtSecret } from './middleware/auth';
 import { trackRequests, startKeepAwake } from './keepAwake';
 
 dotenv.config();
@@ -49,6 +50,7 @@ app.use('/api/menu', requireAuth, menuRoutes);
 app.use('/api/tables', requireAuth, tablesRoutes);
 app.use('/api/orders', requireAuth, ordersRoutes);
 app.use('/api/users', requireAuth, requireAdmin, usersRoutes);
+app.use('/api/kitchen', requireAuth, requireRole('cuisine'), kitchenRoutes);
 
 // Health check
 app.get('/api/health', (_req, res) => {

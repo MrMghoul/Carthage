@@ -43,16 +43,24 @@ router.post('/', requireRole('serveur'), async (req: Request, res: Response) => 
     return res.status(400).json({ error: 'Table et produits requis' });
   }
 
-  // Regroupe les quantités par produit et vérifie chaque ligne
-  const quantities = new Map<number, number>();
+  // Regroupe les quantités par produit et par note, et vérifie chaque ligne
+  const lines = new Map<string, { id: number; note: string | null; quantity: number }>();
   for (const item of rawItems) {
     const id = parseId(item?.id);
     const quantity = Number(item?.quantity);
     if (!id || !Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY) {
       return res.status(400).json({ error: `Produit ou quantité invalide (1 à ${MAX_QUANTITY})` });
     }
-    quantities.set(id, (quantities.get(id) ?? 0) + quantity);
+    if (item?.note !== undefined && item.note !== null && typeof item.note !== 'string') {
+      return res.status(400).json({ error: 'Note invalide' });
+    }
+    const note = typeof item?.note === 'string' && item.note.trim() ? item.note.trim().slice(0, 200) : null;
+    const key = `${id}|${note ?? ''}`;
+    const line = lines.get(key);
+    if (line) line.quantity += quantity;
+    else lines.set(key, { id, note, quantity });
   }
+  const productIds = [...new Set([...lines.values()].map(l => l.id))];
 
   const client = await pool.connect();
   try {
@@ -66,17 +74,19 @@ router.post('/', requireRole('serveur'), async (req: Request, res: Response) => 
       return res.status(404).json({ error: 'Table introuvable' });
     }
 
-    // Prix et noms officiels du menu. Un sous-produit est nommé « Produit (choix) », ex. « Soda (Coca) »
+    // Prix et noms officiels du menu. Un sous-produit est nommé « Produit (choix) », ex. « Soda (Coca) »,
+    // et va en cuisine si son produit y va.
     const menuResult = await client.query(
       `SELECT m.id, m.price,
               CASE WHEN p.id IS NULL THEN m.name ELSE p.name || ' (' || m.name || ')' END AS name,
+              COALESCE(p.kitchen, m.kitchen) AS kitchen,
               (SELECT COUNT(*)::int FROM menu_items c WHERE c.parent_id = m.id AND c.available) AS choices
        FROM menu_items m
        LEFT JOIN menu_items p ON p.id = m.parent_id
        WHERE m.id = ANY($1::int[]) AND m.available = TRUE AND (p.id IS NULL OR p.available = TRUE)`,
-      [[...quantities.keys()]]
+      [productIds]
     );
-    if (menuResult.rows.length !== quantities.size) {
+    if (menuResult.rows.length !== productIds.length) {
       await client.query('ROLLBACK');
       return res.status(400).json({ error: "Un produit n'existe plus ou n'est plus disponible, rechargez le menu" });
     }
@@ -96,20 +106,44 @@ router.post('/', requireRole('serveur'), async (req: Request, res: Response) => 
       ? (await client.query(`INSERT INTO orders (table_id, total) VALUES ($1, 0) RETURNING *`, [tableId])).rows[0]
       : existing.rows[0];
 
-    for (const product of menuResult.rows) {
-      const quantity = quantities.get(product.id)!;
-      // Même produit au même prix déjà commandé : on augmente la quantité
+    const products = new Map<number, any>(menuResult.rows.map(p => [p.id, p]));
+
+    // Les plats à préparer partent en cuisine sur un nouveau bon (« ajout » si la table a déjà commandé)
+    let ticketId: number | null = null;
+    if ([...lines.values()].some(l => products.get(l.id).kitchen)) {
+      const previous = await client.query('SELECT 1 FROM kitchen_tickets WHERE order_id = $1 LIMIT 1', [order.id]);
+      const ticket = await client.query(
+        `INSERT INTO kitchen_tickets (order_id, table_id, is_addition, created_by)
+         VALUES ($1, $2, $3, $4) RETURNING id`,
+        [order.id, tableId, previous.rows.length > 0, res.locals.user.id]
+      );
+      ticketId = ticket.rows[0].id;
+    }
+
+    for (const line of lines.values()) {
+      const product = products.get(line.id);
+      if (product.kitchen) {
+        // Plat de cuisine : toujours une nouvelle ligne, rattachée au bon
+        await client.query(
+          `INSERT INTO order_items (order_id, menu_item_id, name, price, quantity, note, ticket_id, kitchen_status)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, 'a_faire')`,
+          [order.id, product.id, product.name, product.price, line.quantity, line.note, ticketId]
+        );
+        continue;
+      }
+      // Hors cuisine : même produit, même prix et même note déjà commandés → on augmente la quantité
       const updated = await client.query(
         `UPDATE order_items SET quantity = quantity + $1
          WHERE order_id = $2 AND menu_item_id = $3 AND price = $4
+           AND ticket_id IS NULL AND note IS NOT DISTINCT FROM $5
          RETURNING id`,
-        [quantity, order.id, product.id, product.price]
+        [line.quantity, order.id, product.id, product.price, line.note]
       );
       if (updated.rows.length === 0) {
         await client.query(
-          `INSERT INTO order_items (order_id, menu_item_id, name, price, quantity)
-           VALUES ($1, $2, $3, $4, $5)`,
-          [order.id, product.id, product.name, product.price, quantity]
+          `INSERT INTO order_items (order_id, menu_item_id, name, price, quantity, note)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [order.id, product.id, product.name, product.price, line.quantity, line.note]
         );
       }
     }

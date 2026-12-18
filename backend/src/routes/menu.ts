@@ -61,15 +61,15 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Produit parent, nom et prix valides requis' });
     }
     try {
-      const parent = await pool.query('SELECT id, price, category, parent_id FROM menu_items WHERE id = $1', [parentId]);
+      const parent = await pool.query('SELECT id, price, category, kitchen, parent_id FROM menu_items WHERE id = $1', [parentId]);
       if (parent.rows.length === 0) return res.status(404).json({ error: 'Produit parent introuvable' });
       if (parent.rows[0].parent_id !== null) {
         return res.status(400).json({ error: "Un sous-produit ne peut pas avoir lui-même de sous-produits" });
       }
       const result = await pool.query(
-        `INSERT INTO menu_items (name, description, price, category, parent_id)
-         VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-        [name, description, ownPrice ?? parent.rows[0].price, parent.rows[0].category, parentId]
+        `INSERT INTO menu_items (name, description, price, category, kitchen, parent_id)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
+        [name, description, ownPrice ?? parent.rows[0].price, parent.rows[0].category, parent.rows[0].kitchen, parentId]
       );
       return res.status(201).json(result.rows[0]);
     } catch (error) {
@@ -83,6 +83,11 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
   if (!name || price === null || !MENU_CATEGORIES.includes(category)) {
     return res.status(400).json({ error: 'Nom, prix (0 à 10 000 €) et catégorie valides requis' });
   }
+  if (body.kitchen !== undefined && typeof body.kitchen !== 'boolean') {
+    return res.status(400).json({ error: 'Choix « à préparer en cuisine » invalide' });
+  }
+  // À préparer en cuisine : par défaut tout sauf les boissons
+  const kitchen: boolean = body.kitchen ?? category !== 'boissons';
 
   // Sous-produits créés en même temps (facultatif)
   const variants: { name: string; price: number }[] = [];
@@ -104,16 +109,16 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
   try {
     await client.query('BEGIN');
     const result = await client.query(
-      'INSERT INTO menu_items (name, description, price, category) VALUES ($1, $2, $3, $4) RETURNING *',
-      [name, description, price, category]
+      'INSERT INTO menu_items (name, description, price, category, kitchen) VALUES ($1, $2, $3, $4, $5) RETURNING *',
+      [name, description, price, category, kitchen]
     );
     const product = result.rows[0];
     const created = [];
     for (const v of variants) {
       const child = await client.query(
-        `INSERT INTO menu_items (name, description, price, category, parent_id)
-         VALUES ($1, '', $2, $3, $4) RETURNING *`,
-        [v.name, v.price, category, product.id]
+        `INSERT INTO menu_items (name, description, price, category, kitchen, parent_id)
+         VALUES ($1, '', $2, $3, $4, $5) RETURNING *`,
+        [v.name, v.price, category, kitchen, product.id]
       );
       created.push(child.rows[0]);
     }
@@ -139,6 +144,7 @@ router.put('/:id', requireAdmin, async (req: Request, res: Response) => {
   const category = body.category === undefined ? null : body.category;
   const description = typeof body.description === 'string' ? body.description.trim().slice(0, 500) : null;
   const available = typeof body.available === 'boolean' ? body.available : null;
+  const kitchen = typeof body.kitchen === 'boolean' ? body.kitchen : null;
 
   if (
     (body.name !== undefined && !name) ||
@@ -155,17 +161,21 @@ router.put('/:id', requireAdmin, async (req: Request, res: Response) => {
            description = COALESCE($2, description),
            price = COALESCE($3, price),
            category = COALESCE($4, category),
-           available = COALESCE($5, available)
-       WHERE id = $6
+           available = COALESCE($5, available),
+           kitchen = COALESCE($6, kitchen)
+       WHERE id = $7
        RETURNING *`,
-      [name, description, price, category, available, id]
+      [name, description, price, category, available, kitchen, id]
     );
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Produit introuvable' });
     }
-    // Les sous-produits suivent la catégorie de leur produit
-    if (category !== null) {
-      await pool.query('UPDATE menu_items SET category = $1 WHERE parent_id = $2', [category, id]);
+    // Les sous-produits suivent la catégorie et le choix « cuisine » de leur produit
+    if (category !== null || kitchen !== null) {
+      await pool.query(
+        'UPDATE menu_items SET category = COALESCE($1, category), kitchen = COALESCE($2, kitchen) WHERE parent_id = $3',
+        [category, kitchen, id]
+      );
     }
     return res.json(result.rows[0]);
   } catch (error) {
