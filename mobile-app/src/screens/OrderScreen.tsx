@@ -11,9 +11,10 @@ import {
   Platform,
 } from 'react-native';
 import { showAlert } from '../alert';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiFetch } from '../api';
-import { colors, fonts } from '../theme';
+import { colors, fonts, radius, type } from '../theme';
+import Icon from '../components/Icon';
+import { Button, Card, Pill, PillTone, Screen, ScreenHeader, SectionLabel } from '../components/ui';
 
 interface OrderItem {
   id: number;
@@ -36,6 +37,14 @@ interface OrderScreenProps {
   navigation: any;
   route: any;
 }
+
+// Statut en cuisine d'un plat (les plats hors cuisine n'en ont pas)
+const STATUS_TONE: Record<'a_faire' | 'en_preparation' | 'pret', PillTone> = {
+  a_faire: 'neutral', en_preparation: 'warning', pret: 'success',
+};
+const STATUS_LABEL: Record<'a_faire' | 'en_preparation' | 'pret', string> = {
+  a_faire: 'En attente cuisine', en_preparation: 'En préparation', pret: 'Prêt à servir',
+};
 
 const euros = (value: number) => `${value.toFixed(2).replace('.', ',')} €`;
 
@@ -115,34 +124,6 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
     const unsubscribe = navigation.addListener?.('focus', () => { fetchOrder(); markSeen(); });
     return unsubscribe;
   }, [fetchOrder, navigation, tableId]);
-
-  // Statut en cuisine d'un plat (les plats hors cuisine n'en ont pas)
-  const getStatusColor = (status: OrderItem['status']) => {
-    switch (status) {
-      case 'a_faire': return colors.mutedLight;
-      case 'en_preparation': return colors.warning;
-      case 'pret': return colors.success;
-      default: return colors.primary;
-    }
-  };
-
-  const getStatusText = (status: OrderItem['status']) => {
-    switch (status) {
-      case 'a_faire': return 'En attente cuisine';
-      case 'en_preparation': return 'En préparation';
-      case 'pret': return 'Prêt à servir';
-      default: return '';
-    }
-  };
-
-  const getStatusIcon = (status: OrderItem['status']) => {
-    switch (status) {
-      case 'a_faire': return '⏳';
-      case 'en_preparation': return '🍳';
-      case 'pret': return '🍽️';
-      default: return '';
-    }
-  };
 
   const handleAddItems = () => {
     navigation.navigate('Menu', { tableId, tableNumber });
@@ -255,502 +236,240 @@ const OrderScreen: React.FC<OrderScreenProps> = ({ navigation, route }) => {
   const changeNow = changeFor(due);
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
-          <Text style={styles.backButton}>← Retour</Text>
-        </TouchableOpacity>
-        <Text style={styles.title}>Table {tableNumber}</Text>
-        <View style={styles.placeholder} />
-      </View>
+    <Screen>
+      <ScreenHeader
+        title={`Table ${tableNumber}`}
+        subtitle={hasOrder ? `${orderItems.length} plat${orderItems.length > 1 ? 's' : ''} · total ${euros(total)}` : 'Aucune commande'}
+        onBack={() => navigation.goBack()}
+        right={
+          <TouchableOpacity style={styles.addBtn} onPress={handleAddItems} accessibilityRole="button" accessibilityLabel="Ajouter des plats">
+            <Icon name="plus" size={18} color="#FFFFFF" strokeWidth={2.4} />
+            <Text style={styles.addBtnText}>Plats</Text>
+          </TouchableOpacity>
+        }
+      />
 
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <KeyboardAvoidingView style={styles.body} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Text style={styles.sectionTitle}>Plats commandés ({orderItems.length})</Text>
+          <View style={styles.sectionRow}>
+            <SectionLabel>Plats commandés</SectionLabel>
+            {hasOrder && remaining > 0 && <Text style={type.small}>Touchez pour payer à part</Text>}
+          </View>
 
           {loading ? (
             <ActivityIndicator style={{ marginVertical: 20 }} color={colors.primary} />
           ) : !hasOrder ? (
             <Text style={styles.empty}>Aucune commande en cours pour cette table</Text>
           ) : (
-            orderItems.map(item => {
-              const unpaid = item.quantity - item.paidQuantity;
-              const allPaid = unpaid <= 0;
-              const count = selected[item.id] ?? 0;
-              return (
-                <TouchableOpacity
-                  key={item.id}
-                  activeOpacity={allPaid ? 1 : 0.7}
-                  onPress={() => toggleItem(item)}
-                  disabled={allPaid}
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    allPaid
-                      ? `${item.dishName}, payé`
-                      : `${item.dishName}, ${count} sélectionné sur ${unpaid} à payer`
-                  }
-                  style={[
-                    styles.orderItem,
-                    { borderLeftColor: allPaid ? colors.success : getStatusColor(item.status) },
-                    count > 0 && styles.orderItemSelected,
-                    allPaid && styles.orderItemPaid,
-                  ]}
-                >
-                  <View style={styles.itemInfo}>
-                    <Text style={[styles.itemName, allPaid && styles.itemNamePaid]}>
-                      {item.quantity}x {item.dishName}
-                    </Text>
-                    <Text style={[styles.itemPrice, allPaid && styles.itemNamePaid]}>
-                      {euros(item.price * item.quantity)}
-                    </Text>
-                  </View>
-                  {!!item.note && <Text style={styles.itemNote}>📝 {item.note}</Text>}
-                  <View style={styles.itemStatus}>
-                    {allPaid ? (
-                      <Text style={styles.paidBadge}>✓ Payé</Text>
-                    ) : (
-                      <>
-                        {item.status && (
-                          <>
-                            <Text style={styles.statusIcon}>{getStatusIcon(item.status)}</Text>
-                            <Text style={[styles.statusText, { color: getStatusColor(item.status) }]}>
-                              {getStatusText(item.status)}
-                            </Text>
-                          </>
-                        )}
-                        {item.paidQuantity > 0 && (
-                          <Text style={styles.partialBadge}>
-                            {item.paidQuantity} payé{item.paidQuantity > 1 ? 's' : ''}
-                          </Text>
-                        )}
-                        {count > 0 && (
-                          <Text style={styles.selectedBadge}>
-                            {count} sélectionné{count > 1 ? 's' : ''}
-                          </Text>
-                        )}
-                      </>
-                    )}
-                  </View>
-                </TouchableOpacity>
-              );
-            })
-          )}
-
-          {hasOrder && remaining > 0 && (
-            <Text style={styles.selectHint}>Touchez un plat pour l'encaisser à part.</Text>
-          )}
-
-          {selectedLines.length > 0 && (
-            <TouchableOpacity
-              style={[styles.button, styles.selectionButton, paying && styles.buttonDisabled]}
-              onPress={handlePaySelection}
-              disabled={paying}
-            >
-              <Text style={styles.payButtonText}>Encaisser la sélection ({euros(selectedTotal)})</Text>
-            </TouchableOpacity>
+            <Card style={styles.itemsCard}>
+              {orderItems.map((item, index) => {
+                const unpaid = item.quantity - item.paidQuantity;
+                const allPaid = unpaid <= 0;
+                const count = selected[item.id] ?? 0;
+                return (
+                  <TouchableOpacity
+                    key={item.id}
+                    activeOpacity={allPaid ? 1 : 0.7}
+                    onPress={() => toggleItem(item)}
+                    disabled={allPaid}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      allPaid ? `${item.dishName}, payé` : `${item.dishName}, ${count} sélectionné sur ${unpaid} à payer`
+                    }
+                    style={[
+                      styles.itemRow,
+                      index > 0 && styles.itemRowBorder,
+                      count > 0 && styles.itemRowSelected,
+                      allPaid && styles.itemRowPaid,
+                    ]}
+                  >
+                    <View style={styles.itemMain}>
+                      <Text style={[styles.itemName, allPaid && styles.struck]}>
+                        {item.quantity}× {item.dishName}
+                      </Text>
+                      {!!item.note && <Text style={styles.itemNote}>{item.note}</Text>}
+                      {allPaid ? (
+                        <Pill tone="success" icon="check" label="Payé" />
+                      ) : (
+                        <View style={styles.pillRow}>
+                          {item.status && <Pill tone={STATUS_TONE[item.status]} label={STATUS_LABEL[item.status]} />}
+                          {item.paidQuantity > 0 && <Pill tone="success" icon="check" label={`${item.paidQuantity} payé${item.paidQuantity > 1 ? 's' : ''}`} />}
+                        </View>
+                      )}
+                    </View>
+                    <View style={styles.itemSide}>
+                      <Text style={[styles.itemPrice, allPaid && styles.struck]}>{euros(item.price * item.quantity)}</Text>
+                      {count > 0 && <Text style={styles.selectedText}>{count} sélectionné{count > 1 ? 's' : ''}</Text>}
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </Card>
           )}
 
           {/* Addition */}
-          <View style={styles.billContainer}>
-            <View style={styles.billRow}>
-              <Text style={styles.billLabel}>Total</Text>
-              <Text style={styles.billValue}>{euros(total)}</Text>
-            </View>
-            {payments.map((p, index) => (
-              <View key={p.id} style={styles.billRow}>
-                <Text style={styles.paymentLabel}>
-                  {p.description ?? `Part ${index + 1}`} · {p.time}
-                </Text>
-                <Text style={styles.paymentValue}>− {euros(p.amount)}</Text>
-              </View>
-            ))}
-            {paid > 0 && (
+          {hasOrder && (
+            <Card style={styles.billCard}>
               <View style={styles.billRow}>
-                <Text style={styles.billLabel}>Déjà payé</Text>
-                <Text style={styles.billValue}>{euros(paid)}</Text>
+                <Text style={styles.billLabel}>Total</Text>
+                <Text style={styles.billLabel}>{euros(total)}</Text>
               </View>
-            )}
-            <View style={[styles.billRow, styles.totalRow]}>
-              <Text style={styles.totalLabel}>Reste à payer</Text>
-              <Text style={styles.totalValue}>{euros(remaining)}</Text>
-            </View>
-          </View>
-
-          <TouchableOpacity style={[styles.button, styles.addButton]} onPress={handleAddItems}>
-            <Text style={styles.addButtonText}>➕ Ajouter des plats</Text>
-          </TouchableOpacity>
-
-          {hasOrder && remaining > 0 && (
-            <View style={styles.payBox}>
-              {/* Rendu de monnaie */}
-              <View>
-                <Text style={styles.changeTitle}>Le client donne (espèces)</Text>
-                <View style={styles.billsRow}>
-                  {[5, 10, 20, 50, 100].map(value => (
-                    <TouchableOpacity
-                      key={value}
-                      style={[styles.billChip, given === value && styles.billChipActive]}
-                      onPress={() => setGivenText(given === value ? '' : String(value))}
-                      accessibilityLabel={`Le client donne ${value} euros`}
-                    >
-                      <Text style={[styles.billChipText, given === value && styles.billChipTextActive]}>
-                        {value} €
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
+              {payments.map((p, index) => (
+                <View key={p.id} style={styles.billRow}>
+                  <Text style={styles.paymentLabel} numberOfLines={1}>{p.description ?? `Part ${index + 1}`} · {p.time}</Text>
+                  <Text style={styles.paymentLabel}>− {euros(p.amount)}</Text>
                 </View>
-                <View style={styles.amountRow}>
-                  <TextInput
-                    style={[styles.amountInput, styles.givenInput]}
-                    value={givenText}
-                    onChangeText={setGivenText}
-                    placeholder="Autre montant"
-                    placeholderTextColor={colors.placeholder}
-                    keyboardType="decimal-pad"
-                    accessibilityLabel="Montant donné par le client"
-                    returnKeyType="done"
-                  />
-                  <Text style={styles.amountCurrency}>€</Text>
+              ))}
+              {paid > 0 && payments.length > 1 && (
+                <View style={styles.billRow}>
+                  <Text style={styles.billLabel}>Déjà payé</Text>
+                  <Text style={styles.billLabel}>{euros(paid)}</Text>
                 </View>
-                {given !== null && (
-                  changeNow !== null ? (
-                    <View style={styles.changeResult}>
-                      <Text style={styles.changeResultLabel}>
-                        À rendre ({dueLabel} : {euros(due)})
-                      </Text>
-                      <Text style={styles.changeResultValue}>{euros(changeNow)}</Text>
-                    </View>
-                  ) : (
-                    <Text style={styles.changeMissing}>
-                      Il manque {euros(due - given)} pour {dueLabel} ({euros(due)})
-                    </Text>
-                  )
-                )}
+              )}
+              <View style={styles.billDivider} />
+              <View style={styles.billRow}>
+                <Text style={styles.remainingLabel}>Reste à payer</Text>
+                <Text style={styles.remainingValue}>{euros(remaining)}</Text>
               </View>
-
-              <TouchableOpacity
-                style={[styles.button, styles.payButton, styles.payRestButton, paying && styles.buttonDisabled]}
-                onPress={handlePayRemaining}
-                disabled={paying}
-              >
-                {paying ? (
-                  <ActivityIndicator color="white" />
-                ) : (
-                  <Text style={styles.payButtonText}>💳 Encaisser le reste ({euros(remaining)})</Text>
-                )}
-              </TouchableOpacity>
-            </View>
+            </Card>
           )}
 
-          {hasOrder && remaining === 0 && (
-            <TouchableOpacity style={[styles.button, styles.payButton]} onPress={handleCloseFree}>
-              <Text style={styles.payButtonText}>Libérer la table</Text>
-            </TouchableOpacity>
+          {/* Rendu de monnaie */}
+          {hasOrder && remaining > 0 && (
+            <Card style={styles.cashCard}>
+              <Text style={styles.cashTitle}>Le client donne</Text>
+              <View style={styles.billsRow}>
+                {[5, 10, 20, 50, 100].map(value => (
+                  <TouchableOpacity
+                    key={value}
+                    style={[styles.billChip, given === value && styles.billChipActive]}
+                    onPress={() => setGivenText(given === value ? '' : String(value))}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: given === value }}
+                    accessibilityLabel={`Le client donne ${value} euros`}
+                  >
+                    <Text style={[styles.billChipText, given === value && styles.billChipTextActive]}>{value} €</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <TextInput
+                style={styles.givenInput}
+                value={givenText}
+                onChangeText={setGivenText}
+                placeholder="Autre montant (€)"
+                placeholderTextColor={colors.placeholder}
+                keyboardType="decimal-pad"
+                accessibilityLabel="Montant donné par le client"
+                returnKeyType="done"
+              />
+              {given !== null && (
+                changeNow !== null ? (
+                  <View style={styles.changeResult}>
+                    <Text style={styles.changeLabel}>À rendre · {dueLabel} {euros(due)}</Text>
+                    <Text style={styles.changeValue}>{euros(changeNow)}</Text>
+                  </View>
+                ) : (
+                  <Text style={styles.changeMissing}>Il manque {euros(due - given)} pour {dueLabel} ({euros(due)})</Text>
+                )
+              )}
+            </Card>
           )}
         </ScrollView>
+
+        {/* Actions fixées en bas */}
+        {hasOrder && (
+          <View style={[styles.bottomBar, selectedLines.length > 0 && remaining > 0 && styles.bottomBarStacked]}>
+            {remaining > 0 ? (
+              <>
+                {selectedLines.length > 0 && (
+                  <Button
+                    label={`Encaisser la sélection · ${euros(selectedTotal)}`}
+                    variant="secondary"
+                    onPress={handlePaySelection}
+                    disabled={paying}
+                  />
+                )}
+                <Button
+                  label={selectedLines.length > 0 ? `Tout encaisser · ${euros(remaining)}` : `Encaisser ${euros(remaining)}`}
+                  variant="success"
+                  icon="check"
+                  onPress={handlePayRemaining}
+                  loading={paying}
+                  height={selectedLines.length > 0 ? 48 : 52}
+                  style={selectedLines.length > 0 ? undefined : { flex: 1 }}
+                />
+              </>
+            ) : (
+              <Button label="Libérer la table" variant="success" icon="check" onPress={handleCloseFree} height={52} style={{ flex: 1 }} />
+            )}
+          </View>
+        )}
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </Screen>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.sand,
+  body: { flex: 1, backgroundColor: colors.sand },
+  content: { padding: 16, paddingBottom: 24, gap: 12 },
+  addBtn: {
+    height: 44, borderRadius: radius.md, backgroundColor: colors.primary, paddingHorizontal: 14,
+    flexDirection: 'row', alignItems: 'center', gap: 6,
   },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 15,
-    backgroundColor: colors.primary,
+  addBtnText: { fontFamily: fonts.semibold, fontSize: 14, color: '#FFFFFF' },
+  sectionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
+  empty: { textAlign: 'center', marginVertical: 20, color: colors.muted, fontFamily: fonts.body, fontSize: 15 },
+  itemsCard: { overflow: 'hidden' },
+  itemRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    paddingVertical: 12, paddingRight: 14, paddingLeft: 14,
+    borderLeftWidth: 4, borderLeftColor: 'transparent',
   },
-  backButton: {
-    color: 'white',
-    fontSize: 16,
-  },
-  title: {
-    fontFamily: fonts.title,
-    fontSize: 22,
-    color: 'white',
-  },
-  placeholder: {
-    width: 50, // Pour équilibrer le header
-  },
-  content: {
-    padding: 20,
-    paddingBottom: 40,
-    gap: 0,
-  },
-  sectionTitle: {
-    fontFamily: fonts.title,
-    fontSize: 22,
-    color: colors.ink,
-    marginBottom: 15,
-  },
-  empty: {
-    textAlign: 'center',
-    marginVertical: 20,
-    color: colors.muted,
-  },
-  orderItem: {
-    backgroundColor: 'white',
-    borderRadius: 12,
-    padding: 15,
-    marginBottom: 10,
-    borderLeftWidth: 4,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  itemInfo: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  itemName: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: colors.ink,
-    flex: 1,
-  },
-  itemPrice: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: colors.ink,
-  },
-  itemNote: {
-    fontSize: 13,
-    color: colors.muted,
-    marginTop: -4,
-    marginBottom: 6,
-  },
-  itemStatus: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-  },
-  orderItemSelected: {
-    borderWidth: 2,
-    borderColor: colors.primary,
-    backgroundColor: colors.primaryLight,
-  },
-  orderItemPaid: {
-    opacity: 0.6,
-  },
-  itemNamePaid: {
-    textDecorationLine: 'line-through',
-  },
-  paidBadge: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.success,
-  },
-  partialBadge: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.success,
-    marginLeft: 10,
-  },
-  selectedBadge: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.primary,
-    marginLeft: 10,
-  },
-  selectHint: {
-    fontSize: 14,
-    color: colors.muted,
-    textAlign: 'center',
-    marginTop: 2,
-    marginBottom: 10,
-  },
-  selectionButton: {
-    backgroundColor: colors.primary,
-  },
-  statusIcon: {
-    fontSize: 16,
-    marginRight: 5,
-  },
-  statusText: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  billContainer: {
-    backgroundColor: 'white',
-    borderRadius: 12,
-    padding: 20,
-    marginVertical: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  billRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 6,
-  },
-  billLabel: {
-    fontSize: 16,
-    color: colors.muted,
-  },
-  billValue: {
-    fontSize: 16,
-    color: colors.ink,
-    fontWeight: '600',
-  },
-  paymentLabel: {
-    fontSize: 14,
-    color: colors.muted,
-    paddingLeft: 8,
-  },
-  paymentValue: {
-    fontSize: 14,
-    color: colors.success,
-    fontWeight: '600',
-  },
-  totalRow: {
-    borderTopWidth: 1,
-    borderTopColor: colors.sandDark,
-    marginTop: 10,
-    paddingTop: 15,
-  },
-  totalLabel: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: colors.ink,
-  },
-  totalValue: {
-    fontSize: 22,
-    fontWeight: 'bold',
-    color: colors.ink,
-  },
-  button: {
-    borderRadius: 12,
-    paddingVertical: 15,
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  buttonDisabled: {
-    opacity: 0.5,
-  },
-  addButton: {
-    backgroundColor: colors.primary,
-  },
-  addButtonText: {
-    color: 'white',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  changeTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.ink,
-    marginBottom: 10,
-  },
-  billsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
+  itemRowBorder: { borderTopWidth: 1, borderTopColor: colors.sandDeep },
+  itemRowSelected: { backgroundColor: colors.primaryLight, borderLeftColor: colors.primary },
+  itemRowPaid: { opacity: 0.55 },
+  itemMain: { flex: 1, gap: 5 },
+  itemName: { ...type.item },
+  itemNote: { fontFamily: fonts.body, fontSize: 13, color: colors.muted },
+  struck: { textDecorationLine: 'line-through' },
+  pillRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  itemSide: { alignItems: 'flex-end', gap: 4 },
+  itemPrice: { fontFamily: fonts.bold, fontSize: 16, color: colors.ink },
+  selectedText: { fontFamily: fonts.semibold, fontSize: 12, color: colors.primary },
+  billCard: { padding: 16, gap: 8 },
+  billRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 10 },
+  billLabel: { fontFamily: fonts.body, fontSize: 14, color: colors.muted },
+  paymentLabel: { fontFamily: fonts.medium, fontSize: 14, color: colors.success, flexShrink: 1 },
+  billDivider: { height: 1, backgroundColor: colors.sandDeep, marginVertical: 2 },
+  remainingLabel: { fontFamily: fonts.semibold, fontSize: 16, color: colors.ink },
+  remainingValue: { fontFamily: fonts.bold, fontSize: 26, color: colors.ink },
+  cashCard: { padding: 16, gap: 10 },
+  cashTitle: { fontFamily: fonts.semibold, fontSize: 13, color: colors.ink },
+  billsRow: { flexDirection: 'row', gap: 8 },
   billChip: {
-    minWidth: 56,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: colors.sandDark,
-    backgroundColor: 'white',
-    alignItems: 'center',
+    flex: 1, height: 42, borderRadius: radius.sm, borderWidth: 1.5, borderColor: colors.sandDark,
+    backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center',
   },
-  billChipActive: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primary,
+  billChipActive: { backgroundColor: colors.ink, borderColor: colors.ink },
+  billChipText: { fontFamily: fonts.semibold, fontSize: 14, color: colors.ink },
+  billChipTextActive: { color: '#FFFFFF' },
+  givenInput: {
+    minWidth: 0, height: 48, borderRadius: radius.md, borderWidth: 1.5, borderColor: colors.sandDark,
+    paddingHorizontal: 14, fontFamily: fonts.medium, fontSize: 16, color: colors.ink, backgroundColor: colors.sand,
   },
-  billChipText: { fontSize: 15, fontWeight: '700', color: colors.ink },
-  billChipTextActive: { color: 'white' },
-  givenInput: { fontSize: 18, paddingVertical: 10 },
   changeResult: {
-    marginTop: 8,
-    backgroundColor: colors.successLight,
-    borderRadius: 12,
-    padding: 14,
-    alignItems: 'center',
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    backgroundColor: colors.successLight, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 10,
   },
-  changeResultLabel: { fontSize: 14, color: colors.success, fontWeight: '600' },
-  changeResultValue: { fontSize: 32, fontWeight: '800', color: colors.success, marginTop: 2 },
-  changeMissing: {
-    marginTop: 8,
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.danger,
-    textAlign: 'center',
+  changeLabel: { fontFamily: fonts.semibold, fontSize: 13, color: colors.successText, flexShrink: 1 },
+  changeValue: { fontFamily: fonts.bold, fontSize: 24, color: colors.successText },
+  changeMissing: { fontFamily: fonts.semibold, fontSize: 13, color: colors.danger, textAlign: 'center' },
+  bottomBar: {
+    flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12,
+    backgroundColor: colors.sand, borderTopWidth: 1, borderTopColor: colors.line,
   },
-  payBox: {
-    backgroundColor: colors.ivory,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.sandDark,
-    padding: 16,
-    marginTop: 8,
-  },
-  payTitle: {
-    fontFamily: fonts.title,
-    fontSize: 20,
-    color: colors.ink,
-  },
-  payHint: {
-    fontSize: 14,
-    color: colors.muted,
-    marginTop: 4,
-  },
-  amountRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 12,
-    marginBottom: 4,
-  },
-  amountInput: {
-    minWidth: 0, // sur le web, un champ refuse sinon de rétrécir et pousse le « € » hors de l'écran
-    flex: 1,
-    backgroundColor: 'white',
-    borderWidth: 1,
-    borderColor: colors.sandDark,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    fontSize: 22,
-    fontWeight: '700',
-    color: colors.ink,
-  },
-  amountCurrency: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: colors.ink,
-    marginLeft: 10,
-  },
-  payRestButton: {
-    marginTop: 14,
-    marginBottom: 0,
-  },
-  payButton: {
-    backgroundColor: colors.success,
-  },
-  payButtonText: {
-    color: 'white',
-    fontSize: 17,
-    fontWeight: 'bold',
-  },
+  // Sélection en cours : deux boutons empilés, sur toute la largeur, pour que les montants restent lisibles
+  bottomBarStacked: { flexDirection: 'column', gap: 8 },
 });
 
 export default OrderScreen;

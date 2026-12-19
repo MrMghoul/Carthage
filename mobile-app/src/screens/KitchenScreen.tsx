@@ -10,7 +10,9 @@ import {
 } from 'react-native';
 import { apiFetch } from '../api';
 import { showAlert } from '../alert';
-import { colors, fonts } from '../theme';
+import { colors, fonts, radius, type } from '../theme';
+import Icon from '../components/Icon';
+import { Button, Card, Pill, PillTone } from '../components/ui';
 import { ringSupported, isRingEnabled, setRingEnabled, onRingChange, noteTickets } from '../kitchenAlert';
 
 type Status = 'a_faire' | 'en_preparation' | 'pret';
@@ -43,7 +45,7 @@ const LATE_MIN = 25;       // minuteur rouge
 
 const NEXT: Record<Status, Status> = { a_faire: 'en_preparation', en_preparation: 'pret', pret: 'a_faire' };
 const STATUS_LABEL: Record<Status, string> = { a_faire: 'À faire', en_preparation: 'En préparation', pret: 'Prêt' };
-const STATUS_ICON: Record<Status, string> = { a_faire: '⏳', en_preparation: '🍳', pret: '✅' };
+const STATUS_TONE: Record<Status, PillTone> = { a_faire: 'neutral', en_preparation: 'warning', pret: 'success' };
 
 // ── Écran toujours allumé pendant que l'écran Cuisine est affiché ──
 const wakeLockSupported = Platform.OS === 'web' && typeof navigator !== 'undefined' && 'wakeLock' in navigator;
@@ -154,66 +156,65 @@ const KitchenScreen: React.FC<KitchenScreenProps> = () => {
 
   const renderTicket = (ticket: Ticket) => {
     const minutes = minutesSince(ticket);
-    const timerColor = minutes >= LATE_MIN ? colors.danger : minutes >= WARN_MIN ? colors.warning : colors.muted;
+    const late = minutes >= LATE_MIN;
+    const warn = minutes >= WARN_MIN;
+    const timerColor = late ? colors.danger : warn ? colors.warningText : colors.muted;
     return (
-      <View key={ticket.id} style={[styles.ticket, { borderLeftColor: minutes >= WARN_MIN ? timerColor : colors.primary }]}>
-        <View style={styles.ticketHeader}>
+      <Card key={ticket.id} style={[styles.ticket, late && styles.ticketLate, !late && warn && styles.ticketWarn]}>
+        <View style={[styles.ticketHeader, late && { backgroundColor: colors.dangerLight }, !late && warn && { backgroundColor: colors.warningLight }]}>
           <View style={styles.ticketTitleRow}>
-            <Text style={styles.ticketTable}>TABLE {ticket.table_number}</Text>
-            {ticket.is_addition && <Text style={styles.additionBadge}>AJOUT</Text>}
+            <Text style={styles.ticketTable} numberOfLines={1}>Table {ticket.table_number}</Text>
+            {ticket.is_addition && <Pill tone="addition" label="AJOUT" />}
           </View>
-          <Text style={[styles.timer, { color: timerColor }]}>
-            {minutes === 0 ? 'à l’instant' : `il y a ${minutes} min`}
-          </Text>
+          <View style={styles.timerRow}>
+            <Icon name="clock" size={15} color={timerColor} strokeWidth={2.2} />
+            <Text style={[styles.timer, { color: timerColor }]}>{minutes === 0 ? 'à l’instant' : `${minutes} min`}</Text>
+          </View>
         </View>
 
-        {ticket.items.map(item => (
+        {ticket.items.map((item, index) => (
           <TouchableOpacity
             key={item.id}
-            style={[styles.itemRow, item.status === 'pret' && styles.itemRowReady]}
+            style={[styles.itemRow, index > 0 && styles.itemRowBorder, item.status === 'pret' && styles.itemRowReady]}
             onPress={() => cycleItem(ticket, item)}
             accessibilityRole="button"
             accessibilityLabel={`${item.quantity} ${item.name}, ${STATUS_LABEL[item.status]}. Toucher pour passer à ${STATUS_LABEL[NEXT[item.status]]}`}
           >
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.itemName, item.status === 'pret' && styles.itemNameReady]}>
-                {item.quantity}x {item.name}
-              </Text>
-              {!!item.note && <Text style={styles.itemNote}>📝 {item.note}</Text>}
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text style={[styles.itemName, item.status === 'pret' && styles.struck]}>{item.quantity}× {item.name}</Text>
+              {!!item.note && <Text style={styles.itemNote}>{item.note}</Text>}
             </View>
-            <View style={[styles.statusPill, styles[`pill_${item.status}`]]}>
-              <Text style={[styles.statusText, styles[`pillText_${item.status}`]]}>
-                {STATUS_ICON[item.status]} {STATUS_LABEL[item.status]}
-              </Text>
-            </View>
+            <Pill tone={STATUS_TONE[item.status]} label={STATUS_LABEL[item.status]} />
           </TouchableOpacity>
         ))}
 
-        <TouchableOpacity style={styles.readyBtn} onPress={() => ticketAction(ticket, 'ready')}>
-          <Text style={styles.readyBtnText}>✅ Tout prêt</Text>
-        </TouchableOpacity>
-      </View>
+        <View style={styles.ticketFooter}>
+          <Button label="Tout prêt" variant="success" icon="check" onPress={() => ticketAction(ticket, 'ready')} />
+        </View>
+      </Card>
     );
   };
 
   return (
     <View style={styles.container}>
       <View style={styles.topBar}>
-        <Text style={styles.sectionTitle}>Bons en cours ({active.length})</Text>
+        <Text style={styles.sectionTitle} numberOfLines={1}>
+          Bons en cours <Text style={styles.count}>{active.length}</Text>
+        </Text>
         {ringSupported && (
           <TouchableOpacity
             style={[styles.soundBtn, soundOn && styles.soundBtnOn]}
             onPress={enableSound}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: soundOn }}
             accessibilityLabel={soundOn ? 'Couper la sonnerie' : 'Activer la sonnerie'}
           >
-            <Text style={[styles.soundText, soundOn && styles.soundTextOn]}>
-              {soundOn ? '🔔 Sonnerie active' : '🔕 Activer la sonnerie'}
-            </Text>
+            <Icon name={soundOn ? 'bell' : 'bellOff'} size={16} color={soundOn ? colors.primary : colors.muted} />
+            <Text style={[styles.soundText, soundOn && styles.soundTextOn]}>{soundOn ? 'Sonnerie ✓' : 'Sonnerie'}</Text>
           </TouchableOpacity>
         )}
       </View>
-      {screenAwake && <Text style={styles.awake}>☀️ Écran toujours allumé — laissez le téléphone branché</Text>}
-
+      {screenAwake && <Text style={styles.awake}>Écran toujours allumé · laissez le téléphone branché</Text>}
       {offline && <Text style={styles.offline}>Connexion au serveur… nouvel essai dans quelques secondes</Text>}
 
       {loading ? (
@@ -221,35 +222,37 @@ const KitchenScreen: React.FC<KitchenScreenProps> = () => {
       ) : (
         <ScrollView contentContainerStyle={styles.list}>
           {active.length === 0 && (
-            <Text style={styles.empty}>Aucune commande en attente 👌</Text>
+            <View style={styles.emptyBox}>
+              <Icon name="chef" size={36} color={colors.mutedLight} />
+              <Text style={styles.empty}>Aucune commande en attente</Text>
+            </View>
           )}
           {active.map(renderTicket)}
 
           {recent.length > 0 && (
             <View style={styles.recentBox}>
-              <TouchableOpacity onPress={() => setShowRecent(v => !v)}>
-                <Text style={styles.recentTitle}>
-                  {showRecent ? '▼' : '▶'} Prêts récemment ({recent.length})
-                </Text>
+              <TouchableOpacity style={styles.recentToggle} onPress={() => setShowRecent(v => !v)} accessibilityRole="button" accessibilityState={{ expanded: showRecent }}>
+                <View style={{ transform: [{ rotate: showRecent ? '90deg' : '0deg' }] }}>
+                  <Icon name="chevron" size={16} color={colors.muted} />
+                </View>
+                <Text style={styles.recentTitle}>Prêts récemment ({recent.length})</Text>
               </TouchableOpacity>
               {showRecent && recent.map(ticket => (
-                <View key={ticket.id} style={styles.recentRow}>
+                <Card key={ticket.id} style={styles.recentRow}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.recentTable}>
-                      Table {ticket.table_number}{ticket.is_addition ? ' (ajout)' : ''}
-                    </Text>
+                    <Text style={styles.recentTable}>Table {ticket.table_number}{ticket.is_addition ? ' (ajout)' : ''}</Text>
                     <Text style={styles.recentItems} numberOfLines={1}>
-                      {ticket.items.map(i => `${i.quantity}x ${i.name}`).join(', ')}
+                      {ticket.items.map(i => `${i.quantity}× ${i.name}`).join(', ')}
                     </Text>
                   </View>
-                  <TouchableOpacity
-                    style={styles.undoBtn}
+                  <Button
+                    label="Annuler"
+                    variant="ghost"
+                    height={40}
                     onPress={() => ticketAction(ticket, 'reopen')}
                     accessibilityLabel={`Remettre en préparation la table ${ticket.table_number}`}
-                  >
-                    <Text style={styles.undoText}>Annuler</Text>
-                  </TouchableOpacity>
-                </View>
+                  />
+                </Card>
               ))}
             </View>
           )}
@@ -259,117 +262,56 @@ const KitchenScreen: React.FC<KitchenScreenProps> = () => {
   );
 };
 
-const styles: any = StyleSheet.create({
+const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.sand },
   topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 8,
-    gap: 8,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: 16, paddingTop: 18, paddingBottom: 6, gap: 10,
   },
-  sectionTitle: { fontFamily: fonts.title, fontSize: 22, color: colors.ink, flexShrink: 1 },
+  sectionTitle: { ...type.title, flexShrink: 1 },
+  count: { fontFamily: fonts.semibold, fontSize: 16, color: colors.muted },
   soundBtn: {
-    flexShrink: 0,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 20,
-    borderWidth: 1.5,
-    borderColor: colors.primary,
+    flexShrink: 0, height: 36, borderRadius: radius.pill, paddingHorizontal: 12,
+    flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.sandDeep,
   },
-  soundBtnOn: { backgroundColor: colors.primary },
-  awake: { fontSize: 12, color: colors.muted, paddingHorizontal: 16, marginBottom: 4 },
-  soundText: { fontSize: 13, fontWeight: '700', color: colors.primary },
-  soundTextOn: { color: 'white' },
+  soundBtnOn: { backgroundColor: colors.primaryLight },
+  soundText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.muted },
+  soundTextOn: { color: colors.primary },
+  awake: { ...type.small, fontSize: 12, paddingHorizontal: 16, marginBottom: 4 },
   offline: {
-    marginHorizontal: 16,
-    padding: 8,
-    borderRadius: 8,
-    backgroundColor: colors.dangerLight,
-    color: colors.danger,
-    fontSize: 13,
-    textAlign: 'center',
+    marginHorizontal: 16, marginBottom: 6, padding: 8, borderRadius: radius.sm, overflow: 'hidden',
+    backgroundColor: colors.dangerLight, color: colors.danger, fontFamily: fonts.medium, fontSize: 13, textAlign: 'center',
   },
-  list: { padding: 16, paddingBottom: 40 },
-  empty: { textAlign: 'center', color: colors.muted, fontSize: 16, marginTop: 40 },
-  ticket: {
-    backgroundColor: 'white',
-    borderRadius: 14,
-    borderLeftWidth: 6,
-    padding: 14,
-    marginBottom: 14,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    elevation: 3,
-  },
+  list: { padding: 16, paddingTop: 8, paddingBottom: 40, gap: 12 },
+  emptyBox: { alignItems: 'center', gap: 10, marginTop: 50 },
+  empty: { color: colors.muted, fontFamily: fonts.medium, fontSize: 16 },
+  ticket: { overflow: 'hidden' },
+  ticketLate: { borderColor: colors.danger, borderWidth: 1.5 },
+  ticketWarn: { borderColor: colors.warning, borderWidth: 1.5 },
   ticketHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    paddingHorizontal: 14, paddingVertical: 12, gap: 8,
   },
-  ticketTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  ticketTable: { fontSize: 18, fontWeight: '800', color: colors.ink, letterSpacing: 0.5 },
-  additionBadge: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: 'white',
-    backgroundColor: colors.warning,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
-    overflow: 'hidden',
-  },
-  timer: { fontSize: 14, fontWeight: '700' },
+  ticketTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
+  ticketTable: { fontFamily: fonts.bold, fontSize: 17, color: colors.ink },
+  timerRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  timer: { fontFamily: fonts.bold, fontSize: 13 },
   itemRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 12,
-    borderTopWidth: 1,
-    borderTopColor: colors.sandDeep,
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+    paddingHorizontal: 14, paddingVertical: 12, borderTopWidth: 1, borderTopColor: colors.sandDeep,
   },
+  itemRowBorder: {},
   itemRowReady: { opacity: 0.6 },
-  itemName: { fontSize: 17, fontWeight: '700', color: colors.ink },
-  itemNameReady: { textDecorationLine: 'line-through' },
-  itemNote: { fontSize: 14, color: colors.danger, fontWeight: '600', marginTop: 3 },
-  statusPill: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 16 },
-  statusText: { fontSize: 13, fontWeight: '700' },
-  pill_a_faire: { backgroundColor: colors.sandDeep },
-  pillText_a_faire: { color: colors.muted },
-  pill_en_preparation: { backgroundColor: colors.primaryLight },
-  pillText_en_preparation: { color: colors.primary },
-  pill_pret: { backgroundColor: colors.successLight },
-  pillText_pret: { color: colors.success },
-  readyBtn: {
-    marginTop: 10,
-    backgroundColor: colors.success,
-    borderRadius: 12,
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  readyBtnText: { color: 'white', fontSize: 17, fontWeight: '800' },
-  recentBox: { marginTop: 10 },
-  recentTitle: { fontSize: 16, fontWeight: '700', color: colors.muted, paddingVertical: 10 },
-  recentRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    backgroundColor: colors.ivory,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.sandDark,
-    padding: 12,
-    marginBottom: 8,
-  },
-  recentTable: { fontSize: 15, fontWeight: '700', color: colors.ink },
-  recentItems: { fontSize: 13, color: colors.muted, marginTop: 2 },
-  undoBtn: { paddingHorizontal: 12, paddingVertical: 10, borderRadius: 8, backgroundColor: colors.sandDeep },
-  undoText: { fontSize: 14, fontWeight: '700', color: colors.ink },
+  itemName: { ...type.item },
+  struck: { textDecorationLine: 'line-through' },
+  itemNote: { fontFamily: fonts.semibold, fontSize: 13, color: colors.danger },
+  ticketFooter: { paddingHorizontal: 14, paddingTop: 4, paddingBottom: 14 },
+  recentBox: { marginTop: 4, gap: 8 },
+  recentToggle: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 44 },
+  recentTitle: { fontFamily: fonts.semibold, fontSize: 14, color: colors.muted },
+  recentRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, paddingLeft: 14, paddingRight: 4 },
+  recentTable: { fontFamily: fonts.semibold, fontSize: 15, color: colors.ink },
+  recentItems: { fontFamily: fonts.body, fontSize: 13, color: colors.muted, marginTop: 2 },
 });
 
 export default KitchenScreen;

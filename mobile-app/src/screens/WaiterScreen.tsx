@@ -1,21 +1,15 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  FlatList,
-  ActivityIndicator,
-} from 'react-native';
-import { showAlert } from '../alert';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
 import { apiFetch } from '../api';
-import { colors, fonts } from '../theme';
+import { useUser } from '../context/UserContext';
+import { colors, fonts, radius, type } from '../theme';
+import { Card, Pill, SectionLabel } from '../components/ui';
 
 interface Table {
   id: number;
   number: string;
   capacity: number;
-  status: 'libre' | 'occupée' | 'en_attente';
+  status: 'libre' | 'occupée';
   orderTotal: number;
   readyCount: number; // plats prêts en cuisine, pas encore vus par un serveur
 }
@@ -24,7 +18,10 @@ interface WaiterScreenProps {
   navigation: any;
 }
 
+const euros = (value: number) => `${value.toFixed(2).replace('.', ',')} €`;
+
 const WaiterScreen: React.FC<WaiterScreenProps> = ({ navigation }) => {
+  const { user } = useUser();
   const [tables, setTables] = useState<Table[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -64,182 +61,121 @@ const WaiterScreen: React.FC<WaiterScreenProps> = ({ navigation }) => {
     return () => { unsubscribe?.(); clearInterval(refresh); };
   }, [fetchTables, navigation]);
 
-  const getTableStatusColor = (status: string) => {
-    switch (status) {
-      case 'libre': return colors.success;
-      case 'occupée': return colors.danger;
-      case 'en_attente': return colors.warning;
-      default: return colors.mutedLight;
-    }
+  const open = (table: Table) => {
+    navigation.navigate(table.status === 'libre' ? 'Menu' : 'Order', { tableId: table.id, tableNumber: table.number });
   };
 
-  const getTableStatusIcon = (status: string) => {
-    switch (status) {
-      case 'libre': return '✅';
-      case 'occupée': return '🍽️';
-      case 'en_attente': return '⏰';
-      default: return '❓';
-    }
-  };
-
-  const handleTablePress = (table: Table) => {
-    if (table.status === 'libre') {
-      // Ouvrir interface de prise de commande
-      navigation.navigate('Menu', { tableId: table.id, tableNumber: table.number });
-    } else if (table.status === 'occupée') {
-      // Voir les détails de la commande ou ajouter des items
-      navigation.navigate('Order', { tableId: table.id, tableNumber: table.number });
-    } else {
-      showAlert('Table en attente', 'Cette table attend le service.');
-    }
-  };
-
-  const renderTable = ({ item }: { item: Table }) => (
-    <TouchableOpacity 
-      style={[styles.tableRow, { borderLeftColor: getTableStatusColor(item.status) }]}
-      onPress={() => handleTablePress(item)}
-    >
-      <View style={styles.tableLeft}>
-        <Text style={styles.statusIcon}>{getTableStatusIcon(item.status)}</Text>
-        <Text style={styles.tableNumber}>{item.number}</Text>
-        {item.readyCount > 0 && (
-          <View style={styles.readyBadge} accessibilityLabel={`${item.readyCount} plats prêts à servir`}>
-            <Text style={styles.readyBadgeText}>
-              🍽️ {item.readyCount} prêt{item.readyCount > 1 ? 's' : ''}
-            </Text>
-          </View>
-        )}
-      </View>
-
-      <Text style={[styles.status, { color: getTableStatusColor(item.status) }]}>
-        {item.status.toUpperCase()}
-      </Text>
-
-      <Text style={styles.total}>
-        {item.orderTotal > 0 ? `${item.orderTotal.toFixed(2)} €` : '—'}
-      </Text>
-    </TouchableOpacity>
-  );
+  // Tables avec des plats prêts en premier
+  const busy = tables.filter(t => t.status === 'occupée').sort((a, b) => b.readyCount - a.readyCount);
+  const free = tables.filter(t => t.status === 'libre');
 
   return (
-    <View style={styles.container}>
-      <View style={styles.content}>
-        <Text style={styles.sectionTitle}>Tables du restaurant</Text>
-
-        {loading ? (
-          <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: 40 }} />
-        ) : (
-          <FlatList
-            data={tables}
-            renderItem={renderTable}
-            keyExtractor={(item) => item.id.toString()}
-            style={styles.tablesList}
-            contentContainerStyle={styles.tablesContainer}
-            ListEmptyComponent={
-              <Text style={{ textAlign: 'center', color: colors.muted, marginTop: 40 }}>
-                Aucune table configurée.
-              </Text>
-            }
-          />
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      <View style={styles.titleRow}>
+        <View>
+          {!!user?.username && <SectionLabel>Bonjour {user.username}</SectionLabel>}
+          <Text style={styles.title}>Tables</Text>
+        </View>
+        {!loading && tables.length > 0 && (
+          <Text style={styles.summary}>
+            <Text style={styles.summaryStrong}>{busy.length}</Text> occupée{busy.length > 1 ? 's' : ''} ·{' '}
+            <Text style={styles.summaryStrong}>{free.length}</Text> libre{free.length > 1 ? 's' : ''}
+          </Text>
         )}
       </View>
-    </View>
+
+      {loading ? (
+        <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: 40 }} />
+      ) : tables.length === 0 ? (
+        <Text style={styles.empty}>Aucune table configurée.</Text>
+      ) : (
+        <>
+          {busy.map(table => (
+            <TouchableOpacity
+              key={table.id}
+              activeOpacity={0.8}
+              onPress={() => open(table)}
+              accessibilityRole="button"
+              accessibilityLabel={`Table ${table.number}, occupée, ${euros(table.orderTotal)}${table.readyCount ? `, ${table.readyCount} plats prêts` : ''}`}
+            >
+              <Card style={[styles.busyCard, table.readyCount > 0 && styles.busyCardReady]}>
+                <View style={styles.badge}><Text style={styles.badgeText} numberOfLines={1}>{table.number}</Text></View>
+                <View style={styles.busyInfo}>
+                  <View style={styles.busyTitleRow}>
+                    <Text style={styles.busyTitle} numberOfLines={1}>Table {table.number}</Text>
+                    {table.readyCount > 0 ? (
+                      <Pill tone="solidSuccess" label={`${table.readyCount} prêt${table.readyCount > 1 ? 's' : ''}`} />
+                    ) : (
+                      <Pill tone="info" label="Occupée" />
+                    )}
+                  </View>
+                  <Text style={type.small}>{table.capacity} place{table.capacity > 1 ? 's' : ''}</Text>
+                </View>
+                <Text style={styles.total}>{euros(table.orderTotal)}</Text>
+              </Card>
+            </TouchableOpacity>
+          ))}
+
+          {free.length > 0 && (
+            <>
+              <SectionLabel style={{ marginTop: 10, marginBottom: 2 }}>Libres</SectionLabel>
+              <View style={styles.freeGrid}>
+                {free.map(table => (
+                  <TouchableOpacity
+                    key={table.id}
+                    style={styles.freeTile}
+                    onPress={() => open(table)}
+                    activeOpacity={0.8}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Table ${table.number}, libre`}
+                  >
+                    <Text style={styles.freeNumber} numberOfLines={1}>{table.number}</Text>
+                    <Text style={styles.freeLabel}>Libre</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </>
+          )}
+        </>
+      )}
+    </ScrollView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.sand,
+  container: { flex: 1, backgroundColor: colors.sand },
+  content: { padding: 16, paddingBottom: 32, gap: 10 },
+  titleRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: 6, marginBottom: 6 },
+  title: { ...type.title, fontSize: 32, marginTop: 2 },
+  summary: { fontFamily: fonts.body, fontSize: 13, color: colors.muted, paddingBottom: 6 },
+  summaryStrong: { fontFamily: fonts.bold, color: colors.ink },
+  empty: { textAlign: 'center', color: colors.muted, marginTop: 40, fontFamily: fonts.body, fontSize: 15 },
+  busyCard: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14 },
+  busyCardReady: { borderColor: colors.success, borderWidth: 1.5 },
+  badge: {
+    minWidth: 48, height: 48, paddingHorizontal: 6, borderRadius: radius.md, backgroundColor: colors.ink,
+    alignItems: 'center', justifyContent: 'center',
   },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  badgeText: { fontFamily: fonts.bold, fontSize: 16, color: '#FFFFFF' },
+  busyInfo: { flex: 1, gap: 5 },
+  busyTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  busyTitle: { ...type.item },
+  total: { fontFamily: fonts.bold, fontSize: 17, color: colors.ink },
+  freeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  freeTile: {
+    width: '31%', // 3 par ligne, sans étirer la dernière
+    height: 72,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#BFD3C8',
+    borderRadius: 14,
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 15,
-    backgroundColor: colors.primary,
+    justifyContent: 'center',
+    gap: 3,
   },
-  title: { fontFamily: fonts.title,
-    fontSize: 24,
-    color: 'white',
-  },
-  logoutButton: {
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    paddingHorizontal: 15,
-    paddingVertical: 8,
-    borderRadius: 20,
-  },
-  logoutText: {
-    color: 'white',
-    fontSize: 14,
-  },
-  content: {
-    flex: 1,
-    padding: 20,
-  },
-  sectionTitle: { fontFamily: fonts.title,
-    fontSize: 22,
-    color: colors.ink,
-    marginBottom: 15,
-  },
-  tablesList: {
-    flex: 1,
-  },
-  tablesContainer: {
-    paddingBottom: 20,
-  },
-  tableRow: {
-    backgroundColor: 'white',
-    borderRadius: 10,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    marginBottom: 8,
-    borderLeftWidth: 4,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 3,
-    elevation: 2,
-  },
-  readyBadge: {
-    marginLeft: 10,
-    backgroundColor: colors.success,
-    borderRadius: 12,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-  },
-  readyBadgeText: { color: 'white', fontSize: 12, fontWeight: '800' },
-  tableLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-  },
-  tableNumber: {
-    fontSize: 17,
-    fontWeight: 'bold',
-    color: colors.ink,
-    marginLeft: 10,
-  },
-  statusIcon: {
-    fontSize: 20,
-  },
-  status: {
-    fontSize: 12,
-    fontWeight: '600',
-    width: 76,
-    textAlign: 'center',
-  },
-  total: {
-    fontSize: 15,
-    fontWeight: 'bold',
-    color: colors.ink,
-    minWidth: 70,
-    textAlign: 'right',
-  },
+  freeNumber: { fontFamily: fonts.bold, fontSize: 17, color: colors.ink },
+  freeLabel: { fontFamily: fonts.semibold, fontSize: 12, color: colors.success },
 });
 
 export default WaiterScreen;

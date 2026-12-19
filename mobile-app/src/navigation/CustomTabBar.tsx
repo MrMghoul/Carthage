@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Modal, Pressable } from 'react-native';
-import { colors, fonts } from '../theme';
-import { Frise } from '../components/Zellige';
+import { colors, fonts, radius } from '../theme';
+import Icon, { IconName } from '../components/Icon';
+import { IconButton } from '../components/ui';
 
 interface Props {
   roles: string[];
@@ -17,15 +18,17 @@ interface Props {
   onManageUsers: () => void;
 }
 
+const TAB_INFO: Record<string, { label: string; icon: IconName }> = {
+  Serveur: { label: 'Service', icon: 'service' },
+  Cuisine: { label: 'Cuisine', icon: 'chef' },
+};
+
+// Barre du haut : onglets Service / Cuisine et menu
 const CustomTabBar: React.FC<Props> = ({
   roles, activeTab, onTabChange, username, onLogout, onAddProduct, onEditProduct, onManageTables,
   isAdmin, onManageUsers, onNotifications,
 }) => {
-  const isDualRole = roles.includes('serveur') && roles.includes('cuisine');
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-
-  const getRoleLabel = (tab: string) =>
-    tab === 'Serveur' ? '🛎️ Service' : '🍲 Cuisine';
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const tabs = [
     ...(roles.includes('serveur') ? ['Serveur'] : []),
@@ -33,105 +36,71 @@ const CustomTabBar: React.FC<Props> = ({
   ];
 
   const handleAction = (action: () => void) => {
-    setSidebarOpen(false);
+    setMenuOpen(false);
     setTimeout(action, 200);
   };
+
+  const MenuItem = ({ icon, label, onPress, danger }: { icon: IconName; label: string; onPress: () => void; danger?: boolean }) => (
+    <TouchableOpacity style={styles.menuItem} onPress={() => handleAction(onPress)} accessibilityRole="button">
+      <View style={[styles.menuIcon, danger && { backgroundColor: colors.dangerLight }]}>
+        <Icon name={icon} size={19} color={danger ? colors.danger : colors.ink} />
+      </View>
+      <Text style={[styles.menuLabel, danger && { color: colors.danger }]}>{label}</Text>
+    </TouchableOpacity>
+  );
 
   return (
     <>
       <View style={styles.container}>
-        {/* Tabs de rôle (gauche) */}
-        <View style={styles.tabs}>
-          {tabs.map((tab) => {
-            const isFocused = activeTab === tab;
+        <View style={styles.segment} accessibilityRole="tablist">
+          {tabs.map(tab => {
+            const focused = activeTab === tab;
+            const info = TAB_INFO[tab];
             return (
               <TouchableOpacity
                 key={tab}
-                style={[
-                  styles.tab,
-                  isFocused && styles.tabActive,
-                  !isDualRole && styles.tabSingle,
-                ]}
-                onPress={() => isDualRole && onTabChange(tab)}
-                activeOpacity={isDualRole ? 0.7 : 1}
+                style={[styles.segmentItem, focused && styles.segmentItemActive]}
+                onPress={() => onTabChange(tab)}
+                activeOpacity={0.8}
                 accessibilityRole="tab"
-                accessibilityState={{ selected: isFocused }}
+                accessibilityState={{ selected: focused }}
               >
-                <Text style={[styles.tabText, isFocused && styles.tabTextActive]}>
-                  {getRoleLabel(tab)}
-                </Text>
-                {!isDualRole && username && (
-                  <Text style={styles.username}>{username}</Text>
-                )}
+                <Icon name={info.icon} size={18} color={focused ? colors.ink : 'rgba(255,255,255,0.8)'} />
+                <Text style={[styles.segmentText, focused && styles.segmentTextActive]}>{info.label}</Text>
               </TouchableOpacity>
             );
           })}
         </View>
-
-        {/* Bouton ⋯ */}
-        <TouchableOpacity style={styles.menuBtn} onPress={() => setSidebarOpen(true)}>
-          <Text style={styles.menuBtnText}>⋯</Text>
-        </TouchableOpacity>
+        <IconButton icon="more" label="Menu" dark onPress={() => setMenuOpen(true)} />
       </View>
-      <Frise height={12} />
+      <View style={styles.line} />
 
-      {/* Sidebar */}
-      <Modal
-        visible={sidebarOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setSidebarOpen(false)}
-      >
-        <Pressable style={styles.backdrop} onPress={() => setSidebarOpen(false)}>
-          <Pressable style={styles.sidebar} onPress={() => {}}>
-            <Text style={styles.sidebarTitle}>
-              {username ? `👤 ${username}` : 'Menu'}
-            </Text>
-            {isAdmin && <Text style={styles.sidebarRole}>Gérant</Text>}
+      <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
+        <Pressable style={styles.backdrop} onPress={() => setMenuOpen(false)}>
+          <Pressable style={styles.menu} onPress={() => {}}>
+            <View style={styles.menuHeader}>
+              <View style={styles.avatar}><Icon name="user" size={22} color={colors.primary} /></View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.menuName} numberOfLines={1}>{username ?? 'Menu'}</Text>
+                {isAdmin && <Text style={styles.menuRole}>Gérant</Text>}
+              </View>
+            </View>
 
-            <View style={styles.divider} />
-
-            {/* Gestion : réservée au gérant */}
             {isAdmin && (
               <>
-                <TouchableOpacity style={styles.sidebarItem} onPress={() => handleAction(onAddProduct)}>
-                  <Text style={styles.sidebarIcon}>➕</Text>
-                  <Text style={styles.sidebarLabel}>Ajouter un produit</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity style={styles.sidebarItem} onPress={() => handleAction(onEditProduct)}>
-                  <Text style={styles.sidebarIcon}>✏️</Text>
-                  <Text style={styles.sidebarLabel}>Modifier un produit</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity style={styles.sidebarItem} onPress={() => handleAction(onManageTables)}>
-                  <Text style={styles.sidebarIcon}>🪑</Text>
-                  <Text style={styles.sidebarLabel}>Gérer les tables</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity style={styles.sidebarItem} onPress={() => handleAction(onManageUsers)}>
-                  <Text style={styles.sidebarIcon}>👥</Text>
-                  <Text style={styles.sidebarLabel}>Gérer les comptes</Text>
-                </TouchableOpacity>
-
-                <View style={styles.divider} />
+                <Text style={styles.menuSection}>Gestion</Text>
+                <MenuItem icon="plus" label="Ajouter un produit" onPress={onAddProduct} />
+                <MenuItem icon="box" label="Modifier un produit" onPress={onEditProduct} />
+                <MenuItem icon="table" label="Gérer les tables" onPress={onManageTables} />
+                <MenuItem icon="users" label="Gérer les comptes" onPress={onManageUsers} />
               </>
             )}
 
-            <TouchableOpacity style={styles.sidebarItem} onPress={() => handleAction(onNotifications)}>
-              <Text style={styles.sidebarIcon}>🔔</Text>
-              <Text style={styles.sidebarLabel}>Notifications</Text>
-            </TouchableOpacity>
+            <Text style={styles.menuSection}>Ce téléphone</Text>
+            <MenuItem icon="bell" label="Notifications" onPress={onNotifications} />
 
             <View style={styles.divider} />
-
-            <TouchableOpacity
-              style={[styles.sidebarItem, styles.sidebarItemDanger]}
-              onPress={() => handleAction(onLogout)}
-            >
-              <Text style={styles.sidebarIcon}>🚪</Text>
-              <Text style={[styles.sidebarLabel, styles.sidebarLabelDanger]}>Se déconnecter</Text>
-            </TouchableOpacity>
+            <MenuItem icon="logout" label="Se déconnecter" onPress={onLogout} danger />
           </Pressable>
         </Pressable>
       </Modal>
@@ -142,136 +111,60 @@ const CustomTabBar: React.FC<Props> = ({
 const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
     backgroundColor: colors.ink,
-    paddingTop: 10,
-    paddingBottom: 12,
     paddingHorizontal: 16,
-    alignItems: 'center',
-    borderTopWidth: 0,
-    elevation: 10,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-  },
-  tabs: {
-    flex: 1,
-    flexDirection: 'row',
-    gap: 8,
-  },
-  tab: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    alignItems: 'center',
-  },
-  tabActive: {
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.35)',
-  },
-  tabSingle: {
-    backgroundColor: 'transparent',
-  },
-  tabText: {
-    color: 'rgba(255,255,255,0.6)',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  tabTextActive: {
-    color: colors.ivory,
-  },
-  tabDisabled: {
-    opacity: 0.4,
-  },
-  tabTextDisabled: {
-    color: 'rgba(255,255,255,0.3)',
-  },
-  username: {
-    color: 'rgba(255,255,255,0.45)',
-    fontSize: 11,
-    marginTop: 2,
-  },
-  actions: {
-    flexDirection: 'row',
-    gap: 4,
-  },
-  menuBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-    backgroundColor: 'rgba(255,255,255,0.1)',
-  },
-  menuBtnText: {
-    color: 'white',
-    fontSize: 22,
-    fontWeight: 'bold',
-    letterSpacing: 2,
-  },
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'flex-start',
-    alignItems: 'flex-end',
-  },
-  sidebar: {
-    backgroundColor: 'white',
-    width: 260,
-    marginTop: 0,
-    minHeight: '100%',
-    paddingTop: 50,
-    paddingHorizontal: 0,
-    elevation: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: -3, height: 0 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-  },
-  sidebarTitle: { fontFamily: fonts.title,
-    fontSize: 20,
-    color: colors.ink,
-    paddingHorizontal: 20,
-    paddingBottom: 16,
-  },
-  sidebarRole: {
-    fontFamily: fonts.label,
-    fontSize: 11,
-    letterSpacing: 2,
-    textTransform: 'uppercase',
-    color: colors.primary,
-    paddingHorizontal: 20,
-    marginTop: -10,
+    paddingTop: 10,
     paddingBottom: 14,
   },
-  divider: {
-    height: 1,
-    backgroundColor: colors.sandDark,
-    marginVertical: 8,
+  segment: {
+    flex: 1,
+    flexDirection: 'row',
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderRadius: radius.md,
+    padding: 4,
   },
-  sidebarItem: {
+  segmentItem: {
+    flex: 1,
+    height: 40,
+    borderRadius: 9,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    gap: 14,
+    justifyContent: 'center',
+    gap: 7,
   },
-  sidebarItemDanger: {
-    marginTop: 4,
+  segmentItemActive: { backgroundColor: '#FFFFFF' },
+  segmentText: { fontFamily: fonts.semibold, fontSize: 15, color: 'rgba(255,255,255,0.8)' },
+  segmentTextActive: { color: colors.ink },
+  line: { height: 4, backgroundColor: colors.tile },
+  backdrop: { flex: 1, backgroundColor: 'rgba(20,40,90,0.35)', alignItems: 'flex-end' },
+  menu: {
+    width: 300,
+    maxWidth: '86%',
+    height: '100%',
+    backgroundColor: colors.sand,
+    paddingTop: 56,
+    paddingHorizontal: 16,
   },
-  sidebarIcon: {
-    fontSize: 20,
-    width: 28,
-    textAlign: 'center',
+  menuHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
+  avatar: {
+    width: 48, height: 48, borderRadius: 24, backgroundColor: colors.primaryLight,
+    alignItems: 'center', justifyContent: 'center',
   },
-  sidebarLabel: {
-    fontSize: 15,
-    fontWeight: '500',
-    color: colors.ink,
+  menuName: { fontFamily: fonts.title, fontSize: 24, color: colors.ink },
+  menuRole: { fontFamily: fonts.semibold, fontSize: 12, color: colors.primary, letterSpacing: 1.5, textTransform: 'uppercase' },
+  menuSection: {
+    fontFamily: fonts.semibold, fontSize: 12, color: colors.muted, letterSpacing: 1.5,
+    textTransform: 'uppercase', marginTop: 16, marginBottom: 6,
   },
-  sidebarLabelDanger: {
-    color: colors.danger,
+  menuItem: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
+  menuIcon: {
+    width: 40, height: 40, borderRadius: radius.sm, backgroundColor: colors.sandDeep,
+    alignItems: 'center', justifyContent: 'center',
   },
+  menuLabel: { fontFamily: fonts.medium, fontSize: 16, color: colors.ink },
+  divider: { height: 1, backgroundColor: colors.line, marginVertical: 12 },
 });
 
 export default CustomTabBar;
