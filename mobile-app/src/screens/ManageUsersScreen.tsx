@@ -7,11 +7,12 @@ import {
   SectionList,
   ActivityIndicator,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiFetch } from '../api';
 import { showAlert } from '../alert';
 import { useUser } from '../context/UserContext';
 import { colors, fonts } from '../theme';
+import Icon from '../components/Icon';
+import { Button, IconButton, Screen, ScreenHeader } from '../components/ui';
 
 interface Account {
   id: number;
@@ -119,13 +120,7 @@ const ManageUsersScreen: React.FC<ManageUsersScreenProps> = ({ navigation }) => 
         ) : (
           <View style={styles.rowActions}>
             {!item.approved && (
-              <TouchableOpacity
-                style={styles.approveBtn}
-                onPress={() => approve(item)}
-                accessibilityLabel={`Valider ${item.username}`}
-              >
-                <Text style={styles.approveBtnText}>Valider</Text>
-              </TouchableOpacity>
+              <Button label="Valider" variant="success" height={40} onPress={() => approve(item)} accessibilityLabel={`Valider ${item.username}`} style={{ paddingHorizontal: 14 }} />
             )}
             {!isMe && (
               <TouchableOpacity
@@ -133,7 +128,7 @@ const ManageUsersScreen: React.FC<ManageUsersScreenProps> = ({ navigation }) => 
                 onPress={() => remove(item)}
                 accessibilityLabel={item.approved ? `Supprimer ${item.username}` : `Refuser ${item.username}`}
               >
-                <Text style={styles.deleteBtnText}>{item.approved ? '🗑' : 'Refuser'}</Text>
+                {item.approved ? <Icon name="trash" size={20} color={colors.danger} /> : <Text style={styles.deleteBtnText}>Refuser</Text>}
               </TouchableOpacity>
             )}
           </View>
@@ -143,16 +138,12 @@ const ManageUsersScreen: React.FC<ManageUsersScreenProps> = ({ navigation }) => 
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
-          <Text style={styles.backBtn}>← Retour</Text>
-        </TouchableOpacity>
-        <Text style={styles.title}>Gérer les comptes</Text>
-        <TouchableOpacity onPress={fetchAccounts} accessibilityLabel="Actualiser">
-          <Text style={styles.backBtn}>↻</Text>
-        </TouchableOpacity>
-      </View>
+    <Screen>
+      <ScreenHeader
+        title="Gérer les comptes"
+        onBack={() => navigation.goBack()}
+        right={<IconButton icon="refresh" label="Actualiser" dark size={44} onPress={fetchAccounts} />}
+      />
 
       {loading && accounts.length === 0 ? (
         <ActivityIndicator style={{ marginTop: 40 }} size="large" color={colors.primary} />
@@ -166,7 +157,7 @@ const ManageUsersScreen: React.FC<ManageUsersScreenProps> = ({ navigation }) => 
           stickySectionHeadersEnabled={false}
         />
       )}
-    </SafeAreaView>
+    </Screen>
   );
 };
 

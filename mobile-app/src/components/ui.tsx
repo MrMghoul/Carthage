@@ -2,7 +2,7 @@ import React from 'react';
 import {
   View, Text, TouchableOpacity, ActivityIndicator, StyleSheet, ViewStyle, StyleProp, TextStyle,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon, { IconName } from './Icon';
 import { colors, fonts, radius, BUTTON_HEIGHT } from '../theme';
 
@@ -131,10 +131,16 @@ export const ScreenHeader: React.FC<{
   </>
 );
 
-// ── Écran : fond crème et zones sûres ──
-export const Screen: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <SafeAreaView style={ui.screen} edges={['top', 'bottom']}>{children}</SafeAreaView>
-);
+// ── Écran : fond crème, zone de l'encoche en bleu marine (prolonge l'en-tête) ──
+export const Screen: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[ui.screen, { paddingBottom: insets.bottom }]}>
+      <View style={{ height: insets.top, backgroundColor: colors.ink }} />
+      {children}
+    </View>
+  );
+};
 
 const ui = StyleSheet.create({
   button: {
@@ -185,5 +191,5 @@ const ui = StyleSheet.create({
   headerTitle: { fontFamily: fonts.title, fontSize: 26, color: '#FFFFFF' },
   headerSubtitle: { fontFamily: fonts.body, fontSize: 13, color: 'rgba(255,255,255,0.75)', marginTop: 1 },
   headerLine: { height: 4, backgroundColor: colors.tile },
-  screen: { flex: 1, backgroundColor: colors.ink },
+  screen: { flex: 1, backgroundColor: colors.sand },
 });

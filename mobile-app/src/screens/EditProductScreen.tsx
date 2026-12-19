@@ -12,9 +12,10 @@ import {
   Platform,
 } from 'react-native';
 import { showAlert } from '../alert';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiFetch } from '../api';
 import { colors, fonts } from '../theme';
+import Icon from '../components/Icon';
+import { Button, Screen, ScreenHeader, Pill } from '../components/ui';
 import KitchenToggle from '../components/KitchenToggle';
 import VariantsEditor, { VariantDraft, parseDraftPrice } from '../components/VariantsEditor';
 
@@ -206,15 +207,9 @@ const EditProductScreen: React.FC<EditProductScreenProps> = ({ navigation }) => 
   // — Formulaire d'édition —
   if (selected) {
     return (
-      <SafeAreaView style={styles.container}>
+      <Screen>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
-          <View style={styles.header}>
-            <TouchableOpacity onPress={() => setSelected(null)}>
-              <Text style={styles.backBtn}>← Liste</Text>
-            </TouchableOpacity>
-            <Text style={styles.title}>Modifier le produit</Text>
-            <View style={{ width: 60 }} />
-          </View>
+          <ScreenHeader title={selected.name} subtitle="Modifier le produit" onBack={() => setSelected(null)} />
 
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
             <View style={styles.field}>
@@ -268,7 +263,7 @@ const EditProductScreen: React.FC<EditProductScreenProps> = ({ navigation }) => 
                 onPress={() => setAvailable(prev => !prev)}
               >
                 <Text style={styles.toggleText}>
-                  {available ? '✅ Disponible' : '❌ Indisponible'}
+                  {available ? 'Disponible à la vente' : 'Indisponible (caché du menu)'}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -292,33 +287,18 @@ const EditProductScreen: React.FC<EditProductScreenProps> = ({ navigation }) => 
 
             {error !== '' && <Text style={styles.errorText}>{error}</Text>}
 
-            <TouchableOpacity
-              style={[styles.saveBtn, saving && styles.btnDisabled]}
-              onPress={handleSave}
-              disabled={saving}
-            >
-              {saving ? <ActivityIndicator color="white" /> : <Text style={styles.saveBtnText}>💾 Enregistrer</Text>}
-            </TouchableOpacity>
-
-            <TouchableOpacity style={styles.deleteBtn} onPress={handleDelete}>
-              <Text style={styles.deleteBtnText}>🗑 Supprimer ce produit</Text>
-            </TouchableOpacity>
+            <Button label="Enregistrer" icon="check" onPress={handleSave} loading={saving} height={52} style={{ marginBottom: 12 }} />
+            <Button label="Supprimer ce produit" variant="danger" icon="trash" onPress={handleDelete} />
           </ScrollView>
         </KeyboardAvoidingView>
-      </SafeAreaView>
+      </Screen>
     );
   }
 
   // — Liste des produits —
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
-          <Text style={styles.backBtn}>← Retour</Text>
-        </TouchableOpacity>
-        <Text style={styles.title}>Modifier un produit</Text>
-        <View style={{ width: 60 }} />
-      </View>
+    <Screen>
+      <ScreenHeader title="Modifier un produit" onBack={() => navigation.goBack()} />
 
       {loadingList ? (
         <ActivityIndicator style={{ marginTop: 40 }} size="large" color={colors.primary} />
@@ -336,7 +316,7 @@ const EditProductScreen: React.FC<EditProductScreenProps> = ({ navigation }) => 
                   <Text style={styles.productMeta}>
                     {item.category} · {item.price.toFixed(2)} €
                     {choices.length > 0 ? ` · ${choices.length} choix` : ''}
-                    {!item.available ? '  ❌ indisponible' : ''}
+                    {!item.available ? ' · indisponible' : ''}
                   </Text>
                   {choices.length > 0 && (
                     <Text style={styles.productChoices} numberOfLines={1}>
@@ -344,13 +324,13 @@ const EditProductScreen: React.FC<EditProductScreenProps> = ({ navigation }) => 
                     </Text>
                   )}
                 </View>
-                <Text style={styles.chevron}>›</Text>
+                <Icon name="chevron" size={20} color={colors.mutedLight} />
               </TouchableOpacity>
             );
           }}
         />
       )}
-    </SafeAreaView>
+    </Screen>
   );
 };
 

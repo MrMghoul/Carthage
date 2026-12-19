@@ -14,6 +14,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_URL } from '../config';
 import { useUser } from '../context/UserContext';
 import { colors } from '../theme';
+import { Button } from '../components/ui';
 import CarthageBrand from '../components/CarthageBrand';
 import { Frise, TileBand } from '../components/Zellige';
 
@@ -106,17 +107,7 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
               <Text style={styles.errorText}>{error}</Text>
             )}
 
-            <TouchableOpacity
-              style={[styles.loginButton, loading && styles.loginButtonDisabled]}
-              onPress={handleLogin}
-              disabled={loading}
-            >
-              {loading ? (
-                <ActivityIndicator color="white" />
-              ) : (
-                <Text style={styles.loginButtonText}>Se connecter</Text>
-              )}
-            </TouchableOpacity>
+            <Button label="Se connecter" onPress={handleLogin} loading={loading} height={52} style={{ marginTop: 10 }} />
 
             <TouchableOpacity
               style={styles.registerLink}

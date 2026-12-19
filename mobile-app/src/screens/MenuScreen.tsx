@@ -11,9 +11,12 @@ import {
   TextInput,
 } from 'react-native';
 import { showAlert } from '../alert';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiFetch } from '../api';
-import { colors, fonts } from '../theme';
+import { colors, fonts, radius, type } from '../theme';
+import Icon from '../components/Icon';
+import { Button, Card, IconButton, Screen, ScreenHeader } from '../components/ui';
+
+const euros = (value: number) => `${value.toFixed(2).replace('.', ',')} €`;
 
 interface MenuItem {
   id: number;
@@ -152,110 +155,117 @@ const MenuScreen: React.FC<MenuScreenProps> = ({ navigation, route }) => {
     const prices = choices.map(c => c.price);
     const priceLabel =
       choices.length > 0 && Math.min(...prices) !== Math.max(...prices)
-        ? `${Math.min(...prices).toFixed(2)} – ${Math.max(...prices).toFixed(2)} €`
-        : `${(choices[0]?.price ?? item.price).toFixed(2)} €`;
+        ? `${euros(Math.min(...prices))} – ${euros(Math.max(...prices))}`
+        : euros(choices[0]?.price ?? item.price);
+    const inCart = choices.length > 0
+      ? choices.reduce((sum, c) => sum + cartQuantity(c.id), 0)
+      : cartQuantity(item.id);
     return (
-      <TouchableOpacity style={styles.menuItem} onPress={() => handleProductPress(item)}>
-        <View style={styles.menuItemContent}>
-          <Text style={styles.itemName}>{item.name}</Text>
-          {choices.length > 0 ? (
-            <Text style={styles.itemChoices} numberOfLines={1}>
-              {choices.map(c => c.name).join(' · ')}
-            </Text>
+      <TouchableOpacity
+        onPress={() => handleProductPress(item)}
+        activeOpacity={0.8}
+        accessibilityRole="button"
+        accessibilityLabel={choices.length > 0 ? `${item.name}, choisir` : `Ajouter ${item.name}`}
+      >
+        <Card style={[styles.menuItem, inCart > 0 && styles.menuItemInCart]}>
+          <View style={styles.menuItemContent}>
+            <Text style={styles.itemName}>{item.name}</Text>
+            {choices.length > 0 ? (
+              <Text style={styles.itemChoices} numberOfLines={1}>{choices.map(c => c.name).join(' · ')}</Text>
+            ) : (
+              !!item.description && <Text style={styles.itemDescription} numberOfLines={2}>{item.description}</Text>
+            )}
+            <Text style={styles.itemPrice}>{priceLabel}</Text>
+          </View>
+          {inCart > 0 ? (
+            <View style={styles.countBubble}><Text style={styles.countText}>{inCart}</Text></View>
           ) : (
-            !!item.description && <Text style={styles.itemDescription}>{item.description}</Text>
+            <View style={styles.addBubble}>
+              <Icon name={choices.length > 0 ? 'chevron' : 'plus'} size={20} color="#FFFFFF" strokeWidth={2.4} />
+            </View>
           )}
-          <Text style={styles.itemPrice}>{priceLabel}</Text>
-        </View>
-        <View style={styles.addButton}>
-          <Text style={styles.addButtonText}>{choices.length > 0 ? '›' : '+'}</Text>
-        </View>
+        </Card>
       </TouchableOpacity>
     );
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
-          <Text style={styles.backButton}>← Retour</Text>
-        </TouchableOpacity>
-        <Text style={styles.title}>Table {tableNumber}</Text>
-        <View style={{ width: 60 }} />
-      </View>
+    <Screen>
+      <ScreenHeader title={`Table ${tableNumber}`} subtitle="Prise de commande" onBack={() => navigation.goBack()} />
 
-      {/* Catégories */}
-      <View style={styles.categories}>
-        {categories.map(category => (
-          <TouchableOpacity
-            key={category}
-            style={[styles.categoryButton, selectedCategory === category && styles.selectedCategory]}
-            onPress={() => setSelectedCategory(category)}
-          >
-            <Text style={[styles.categoryText, selectedCategory === category && styles.selectedCategoryText]}>
-              {category.charAt(0).toUpperCase() + category.slice(1)}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-
-      {/* Liste produits */}
-      <FlatList
-        data={filteredItems}
-        renderItem={renderMenuItem}
-        keyExtractor={(item) => item.id.toString()}
-        style={styles.menuList}
-        contentContainerStyle={{ padding: 12, paddingBottom: cart.length > 0 ? 90 : 12 }}
-        ListEmptyComponent={
-          loading
-            ? <Text style={styles.emptyCart}>Chargement...</Text>
-            : <Text style={styles.emptyCart}>Aucun produit dans cette catégorie</Text>
-        }
-      />
-
-      {/* Barre sticky total */}
-      {cart.length > 0 && (
-        <View style={styles.stickyBar}>
-          {/* Gauche : ouvre le récap pour ajuster les quantités */}
-          <TouchableOpacity
-            style={styles.stickyLeft}
-            onPress={() => setShowRecap(true)}
-            activeOpacity={0.7}
-            accessibilityLabel="Voir le récapitulatif"
-          >
-            <Text style={styles.stickyCount}>
-              {getTotalItems()} article{getTotalItems() > 1 ? 's' : ''} · ▲ Récap
-            </Text>
-            <Text style={styles.stickyTotal}>{getTotalPrice().toFixed(2)} €</Text>
-          </TouchableOpacity>
-          {/* Droite : envoie la commande directement */}
-          <TouchableOpacity
-            style={[styles.stickyValidate, validating && { opacity: 0.7 }]}
-            onPress={handleValidate}
-            disabled={validating}
-            accessibilityLabel="Valider la commande"
-          >
-            {validating ? (
-              <ActivityIndicator color="white" />
-            ) : (
-              <Text style={styles.stickyValidateText}>✅ Valider</Text>
-            )}
-          </TouchableOpacity>
+      <View style={styles.body}>
+        {/* Catégories */}
+        <View style={styles.categories} accessibilityRole="tablist">
+          {categories.map(category => {
+            const active = selectedCategory === category;
+            return (
+              <TouchableOpacity
+                key={category}
+                style={[styles.categoryButton, active && styles.categoryButtonActive]}
+                onPress={() => setSelectedCategory(category)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+              >
+                <Text style={[styles.categoryText, active && styles.categoryTextActive]}>
+                  {category.charAt(0).toUpperCase() + category.slice(1)}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
-      )}
+
+        {/* Liste produits */}
+        <FlatList
+          data={filteredItems}
+          renderItem={renderMenuItem}
+          keyExtractor={(item) => item.id.toString()}
+          style={{ flex: 1 }}
+          contentContainerStyle={styles.list}
+          ListEmptyComponent={
+            loading
+              ? <ActivityIndicator style={{ marginTop: 40 }} color={colors.primary} />
+              : <Text style={styles.empty}>Aucun produit dans cette catégorie</Text>
+          }
+        />
+
+        {/* Barre du bas : récap à gauche, validation directe à droite */}
+        {cart.length > 0 && (
+          <View style={styles.bottomBar}>
+            <TouchableOpacity
+              style={styles.bottomLeft}
+              onPress={() => setShowRecap(true)}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel="Voir le récapitulatif"
+            >
+              <Text style={styles.bottomCount}>
+                {getTotalItems()} article{getTotalItems() > 1 ? 's' : ''} · Récap
+              </Text>
+              <Text style={styles.bottomTotal}>{euros(getTotalPrice())}</Text>
+            </TouchableOpacity>
+            <Button
+              label="Valider"
+              variant="success"
+              icon="check"
+              onPress={handleValidate}
+              loading={validating}
+              height={52}
+              style={{ minWidth: 140 }}
+              accessibilityLabel="Valider la commande"
+            />
+          </View>
+        )}
+      </View>
 
       {/* Choix d'un sous-produit (ex. Soda → Coca, Oasis) */}
       <Modal visible={chooser !== null} transparent animationType="fade" onRequestClose={() => setChooser(null)}>
         <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>{chooser?.name}</Text>
-              <TouchableOpacity onPress={() => setChooser(null)} accessibilityLabel="Fermer">
-                <Text style={styles.modalClose}>✕</Text>
-              </TouchableOpacity>
+          <View style={styles.sheet}>
+            <View style={styles.sheetHeader}>
+              <Text style={styles.sheetTitle}>{chooser?.name}</Text>
+              <IconButton icon="close" label="Fermer" size={40} onPress={() => setChooser(null)} />
             </View>
-            <ScrollView style={styles.recapList}>
+            <ScrollView style={styles.sheetList} contentContainerStyle={{ gap: 8 }}>
               {chooser && choicesOf(chooser.id).map(choice => {
                 const qty = cartQuantity(choice.id);
                 return (
@@ -263,301 +273,181 @@ const MenuScreen: React.FC<MenuScreenProps> = ({ navigation, route }) => {
                     key={choice.id}
                     style={[styles.choiceRow, qty > 0 && styles.choiceRowSelected]}
                     onPress={() => addChoice(chooser, choice)}
+                    accessibilityRole="button"
                     accessibilityLabel={`Ajouter ${chooser.name} ${choice.name}`}
                   >
                     <Text style={styles.choiceName}>{choice.name}</Text>
-                    <Text style={styles.choicePrice}>{choice.price.toFixed(2)} €</Text>
+                    <Text style={styles.choicePrice}>{euros(choice.price)}</Text>
                     {qty > 0 ? (
-                      <View style={styles.choiceCount}>
-                        <Text style={styles.choiceCountText}>{qty}</Text>
-                      </View>
+                      <View style={styles.countBubble}><Text style={styles.countText}>{qty}</Text></View>
                     ) : (
-                      <View style={styles.addButton}>
-                        <Text style={styles.addButtonText}>+</Text>
-                      </View>
+                      <View style={styles.addBubble}><Icon name="plus" size={20} color="#FFFFFF" strokeWidth={2.4} /></View>
                     )}
                   </TouchableOpacity>
                 );
               })}
             </ScrollView>
-            <View style={styles.modalFooter}>
-              <TouchableOpacity style={styles.validateBtn} onPress={() => setChooser(null)}>
-                <Text style={styles.validateBtnText}>OK</Text>
-              </TouchableOpacity>
+            <View style={styles.sheetFooter}>
+              <Button label="OK" onPress={() => setChooser(null)} />
             </View>
           </View>
         </View>
       </Modal>
 
-      {/* Modal récap */}
+      {/* Récapitulatif */}
       <Modal visible={showRecap} transparent animationType="slide" onRequestClose={() => setShowRecap(false)}>
         <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Récap — Table {tableNumber}</Text>
-              <TouchableOpacity onPress={() => setShowRecap(false)}>
-                <Text style={styles.modalClose}>✕</Text>
-              </TouchableOpacity>
+          <View style={styles.sheet}>
+            <View style={styles.sheetHeader}>
+              <Text style={styles.sheetTitle}>Récap · Table {tableNumber}</Text>
+              <IconButton icon="close" label="Fermer" size={40} onPress={() => setShowRecap(false)} />
             </View>
 
-            <ScrollView style={styles.recapList} showsVerticalScrollIndicator={false}>
-              {cart.map(item => (
-                <View key={item.id} style={styles.recapItem}>
-                <View style={styles.recapRow}>
-                  <View style={styles.recapInfo}>
-                    <Text style={styles.recapName}>{item.name}</Text>
-                    <Text style={styles.recapPrice}>{item.price.toFixed(2)} € / unité</Text>
-                    <TouchableOpacity
-                      onPress={() => setNoteOpen(noteOpen === item.id ? null : item.id)}
+            <ScrollView style={styles.sheetList} showsVerticalScrollIndicator={false}>
+              {cart.map((item, index) => (
+                <View key={item.id} style={[styles.recapItem, index > 0 && styles.recapItemBorder]}>
+                  <View style={styles.recapRow}>
+                    <View style={styles.recapInfo}>
+                      <Text style={styles.recapName}>{item.name}</Text>
+                      <Text style={styles.recapPrice}>{euros(item.price)} / unité</Text>
+                      <TouchableOpacity
+                        style={styles.noteLinkRow}
+                        onPress={() => setNoteOpen(noteOpen === item.id ? null : item.id)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Note pour ${item.name}`}
+                      >
+                        <Icon name="note" size={14} color={colors.primary} />
+                        <Text style={[styles.noteLink, !!item.note?.trim() && styles.noteLinkFilled]} numberOfLines={1}>
+                          {item.note?.trim() ? item.note.trim() : 'Ajouter une note'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                    <View style={styles.qtyRow}>
+                      <TouchableOpacity style={styles.qtyMinus} onPress={() => removeFromCart(item.id)} accessibilityRole="button" accessibilityLabel={`Retirer un ${item.name}`}>
+                        <Text style={styles.qtyMinusText}>−</Text>
+                      </TouchableOpacity>
+                      <Text style={styles.qtyValue}>{item.quantity}</Text>
+                      <TouchableOpacity style={styles.qtyPlus} onPress={() => addToCart(item)} accessibilityRole="button" accessibilityLabel={`Ajouter un ${item.name}`}>
+                        <Text style={styles.qtyPlusText}>+</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                  {noteOpen === item.id && (
+                    <TextInput
+                      style={styles.noteInput}
+                      value={item.note ?? ''}
+                      onChangeText={text => setNote(item.id, text)}
+                      placeholder="ex : un sans piment, bien cuit…"
+                      placeholderTextColor={colors.placeholder}
+                      maxLength={200}
+                      autoFocus
+                      returnKeyType="done"
+                      onSubmitEditing={() => setNoteOpen(null)}
                       accessibilityLabel={`Note pour ${item.name}`}
-                    >
-                      <Text style={[styles.noteLink, !!item.note?.trim() && styles.noteLinkFilled]} numberOfLines={1}>
-                        📝 {item.note?.trim() ? item.note.trim() : 'Ajouter une note'}
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                  <View style={styles.recapQty}>
-                    <TouchableOpacity style={styles.qtyBtn} onPress={() => removeFromCart(item.id)}>
-                      <Text style={styles.qtyBtnText}>-</Text>
-                    </TouchableOpacity>
-                    <Text style={styles.qtyValue}>{item.quantity}</Text>
-                    <TouchableOpacity style={styles.qtyBtn} onPress={() => addToCart(item)}>
-                      <Text style={styles.qtyBtnText}>+</Text>
-                    </TouchableOpacity>
-                  </View>
-                  <Text style={styles.recapSubtotal}>{(item.price * item.quantity).toFixed(2)} €</Text>
-                </View>
-                {noteOpen === item.id && (
-                  <TextInput
-                    style={styles.noteInput}
-                    value={item.note ?? ''}
-                    onChangeText={text => setNote(item.id, text)}
-                    placeholder="ex : un sans piment, bien cuit…"
-                    placeholderTextColor={colors.placeholder}
-                    maxLength={200}
-                    autoFocus
-                    returnKeyType="done"
-                    onSubmitEditing={() => setNoteOpen(null)}
-                    accessibilityLabel={`Note pour ${item.name}`}
-                  />
-                )}
+                    />
+                  )}
                 </View>
               ))}
             </ScrollView>
 
-            <View style={styles.modalFooter}>
+            <View style={styles.sheetFooter}>
               <View style={styles.totalRow}>
                 <Text style={styles.totalLabel}>Total</Text>
-                <Text style={styles.totalValue}>{getTotalPrice().toFixed(2)} €</Text>
+                <Text style={styles.totalValue}>{euros(getTotalPrice())}</Text>
               </View>
-              <TouchableOpacity
-                style={[styles.validateBtn, validating && { opacity: 0.7 }]}
-                onPress={handleValidate}
-                disabled={validating}
-              >
-                {validating
-                  ? <ActivityIndicator color="white" />
-                  : <Text style={styles.validateBtnText}>✅ Valider la commande</Text>
-                }
-              </TouchableOpacity>
+              <Button label="Valider la commande" variant="success" icon="check" onPress={handleValidate} loading={validating} height={52} />
             </View>
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </Screen>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.sand },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 15,
-    backgroundColor: colors.primary,
-  },
-  backButton: { color: 'white', fontSize: 16 },
-  title: { fontFamily: fonts.title, fontSize: 22, color: 'white' },
+  body: { flex: 1, backgroundColor: colors.sand },
   categories: {
-    flexDirection: 'row',
-    backgroundColor: 'white',
-    paddingVertical: 10,
+    flexDirection: 'row', gap: 6, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6,
   },
   categoryButton: {
-    flex: 1,
-    paddingVertical: 10,
-    paddingHorizontal: 15,
-    alignItems: 'center',
+    flex: 1, height: 40, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: colors.line,
   },
-  selectedCategory: { backgroundColor: colors.primary },
-  categoryText: { fontSize: 14, color: colors.muted, fontWeight: '600' },
-  selectedCategoryText: { color: 'white' },
-  menuList: { flex: 1 },
-  menuItem: {
-    backgroundColor: 'white',
-    borderRadius: 12,
-    padding: 15,
-    marginBottom: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+  categoryButtonActive: { backgroundColor: colors.ink, borderColor: colors.ink },
+  categoryText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.muted },
+  categoryTextActive: { color: '#FFFFFF' },
+  list: { padding: 16, paddingTop: 8, paddingBottom: 24, gap: 10 },
+  empty: { textAlign: 'center', color: colors.muted, marginTop: 40, fontFamily: fonts.body, fontSize: 15 },
+  menuItem: { flexDirection: 'row', alignItems: 'center', padding: 14, gap: 12 },
+  menuItemInCart: { borderColor: colors.primary, borderWidth: 1.5 },
+  menuItemContent: { flex: 1, gap: 3 },
+  itemName: { ...type.item, fontSize: 17 },
+  itemDescription: { fontFamily: fonts.body, fontSize: 13, color: colors.muted },
+  itemChoices: { fontFamily: fonts.medium, fontSize: 13, color: colors.primary },
+  itemPrice: { fontFamily: fonts.bold, fontSize: 15, color: colors.ink, marginTop: 3 },
+  addBubble: {
+    width: 40, height: 40, borderRadius: radius.md, backgroundColor: colors.primary,
+    alignItems: 'center', justifyContent: 'center',
   },
-  menuItemContent: { flex: 1, marginRight: 10 },
-  itemName: { fontSize: 17, fontWeight: 'bold', color: colors.ink, marginBottom: 4 },
-  itemDescription: { fontSize: 13, color: colors.muted, marginBottom: 6 },
-  itemChoices: { fontSize: 13, color: colors.primary, marginBottom: 6 },
+  countBubble: {
+    width: 40, height: 40, borderRadius: radius.md, backgroundColor: colors.ink,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  countText: { fontFamily: fonts.bold, fontSize: 17, color: '#FFFFFF' },
+  bottomBar: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12,
+    backgroundColor: colors.ink,
+  },
+  bottomLeft: { flex: 1 },
+  bottomCount: { fontFamily: fonts.medium, fontSize: 13, color: 'rgba(255,255,255,0.75)' },
+  bottomTotal: { fontFamily: fonts.bold, fontSize: 20, color: '#FFFFFF', marginTop: 2 },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(20,40,90,0.4)', justifyContent: 'flex-end' },
+  sheet: {
+    backgroundColor: colors.sand, borderTopLeftRadius: 24, borderTopRightRadius: 24,
+    maxHeight: '82%', paddingBottom: 20,
+  },
+  sheetHeader: {
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    paddingHorizontal: 20, paddingTop: 18, paddingBottom: 12,
+  },
+  sheetTitle: { fontFamily: fonts.title, fontSize: 24, color: colors.ink, flexShrink: 1 },
+  sheetList: { paddingHorizontal: 16 },
+  sheetFooter: { paddingHorizontal: 16, paddingTop: 14, gap: 12 },
   choiceRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    marginBottom: 8,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: colors.sandDark,
-    backgroundColor: 'white',
+    flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: radius.md,
+    borderWidth: 1.5, borderColor: colors.line, backgroundColor: '#FFFFFF',
   },
   choiceRowSelected: { borderColor: colors.primary, backgroundColor: colors.primaryLight },
-  choiceName: { flex: 1, fontSize: 17, fontWeight: '600', color: colors.ink },
-  choicePrice: { fontSize: 15, fontWeight: '600', color: colors.muted },
-  choiceCount: {
-    backgroundColor: colors.primary,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
+  choiceName: { flex: 1, ...type.item, fontSize: 17 },
+  choicePrice: { fontFamily: fonts.semibold, fontSize: 15, color: colors.muted },
+  recapItem: { paddingVertical: 12 },
+  recapItemBorder: { borderTopWidth: 1, borderTopColor: colors.line },
+  recapRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  recapInfo: { flex: 1, gap: 2 },
+  recapName: { ...type.item },
+  recapPrice: { fontFamily: fonts.body, fontSize: 12, color: colors.muted },
+  noteLinkRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4, alignSelf: 'flex-start' },
+  noteLink: { fontFamily: fonts.medium, fontSize: 13, color: colors.primary },
+  noteLinkFilled: { fontFamily: fonts.bold },
+  qtyRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  qtyMinus: {
+    width: 40, height: 40, borderRadius: radius.md, borderWidth: 1.5, borderColor: colors.sandDark,
+    backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center',
   },
-  choiceCountText: { color: 'white', fontSize: 17, fontWeight: 'bold' },
-  itemPrice: { fontSize: 16, fontWeight: 'bold', color: colors.ink },
-  addButton: {
-    backgroundColor: colors.success,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
+  qtyMinusText: { fontFamily: fonts.semibold, fontSize: 20, color: colors.ink },
+  qtyPlus: {
+    width: 40, height: 40, borderRadius: radius.md, backgroundColor: colors.primary,
+    alignItems: 'center', justifyContent: 'center',
   },
-  addButtonText: { color: 'white', fontSize: 22, fontWeight: 'bold' },
-  emptyCart: { fontSize: 16, color: colors.muted, textAlign: 'center', marginTop: 50 },
-  // Barre sticky
-  stickyBar: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: colors.ink,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    elevation: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -3 },
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-  },
-  stickyLeft: { flex: 1, paddingVertical: 2 },
-  stickyCount: { color: 'rgba(255,255,255,0.75)', fontSize: 13 },
-  stickyTotal: { color: 'white', fontSize: 20, fontWeight: 'bold', marginTop: 2 },
-  stickyValidate: {
-    backgroundColor: colors.success,
-    borderRadius: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 22,
-    minWidth: 130,
-    alignItems: 'center',
-  },
-  stickyValidateText: { color: 'white', fontSize: 17, fontWeight: 'bold' },
-  // Modal recap
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'flex-end',
-  },
-  modalCard: {
-    backgroundColor: 'white',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    maxHeight: '80%',
-    paddingBottom: 20,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 18,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.sandDark,
-  },
-  modalTitle: { fontFamily: fonts.title, fontSize: 22, color: colors.ink },
-  modalClose: { fontSize: 20, color: colors.muted, padding: 4 },
-  recapList: { paddingHorizontal: 16, paddingTop: 8 },
-  recapRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 12,
-  },
-  recapInfo: { flex: 1 },
-  recapName: { fontSize: 15, fontWeight: '600', color: colors.ink },
-  recapPrice: { fontSize: 12, color: colors.muted, marginTop: 2 },
-  recapQty: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 12, gap: 8 },
-  qtyBtn: {
-    backgroundColor: colors.primary,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  qtyBtnText: { color: 'white', fontSize: 16, fontWeight: 'bold' },
-  qtyValue: { fontSize: 16, fontWeight: 'bold', color: colors.ink, minWidth: 24, textAlign: 'center' },
-  recapItem: {
-    borderBottomWidth: 1,
-    borderBottomColor: colors.sandDeep,
-  },
-  noteLink: { fontSize: 13, color: colors.primary, marginTop: 4 },
-  noteLinkFilled: { fontWeight: '700' },
+  qtyPlusText: { fontFamily: fonts.semibold, fontSize: 20, color: '#FFFFFF' },
+  qtyValue: { fontFamily: fonts.bold, fontSize: 18, color: colors.ink, minWidth: 22, textAlign: 'center' },
   noteInput: {
-    backgroundColor: colors.sand,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.sandDark,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 15,
-    color: colors.ink,
-    marginBottom: 12,
+    marginTop: 10, height: 46, borderRadius: radius.md, borderWidth: 1.5, borderColor: colors.primary,
+    backgroundColor: '#FFFFFF', paddingHorizontal: 12, fontFamily: fonts.body, fontSize: 15, color: colors.ink,
   },
-  recapSubtotal: { fontSize: 15, fontWeight: 'bold', color: colors.ink, minWidth: 64, textAlign: 'right' },
-  modalFooter: {
-    paddingHorizontal: 20,
-    paddingTop: 16,
-  },
-  totalRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 16,
-  },
-  totalLabel: { fontSize: 18, fontWeight: 'bold', color: colors.ink },
-  totalValue: { fontSize: 22, fontWeight: 'bold', color: colors.ink },
-  validateBtn: {
-    backgroundColor: colors.success,
-    borderRadius: 14,
-    paddingVertical: 16,
-    alignItems: 'center',
-    elevation: 4,
-  },
-  validateBtnText: { color: 'white', fontSize: 17, fontWeight: 'bold' },
+  totalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
+  totalLabel: { fontFamily: fonts.semibold, fontSize: 16, color: colors.ink },
+  totalValue: { fontFamily: fonts.bold, fontSize: 24, color: colors.ink },
 });
 
 export default MenuScreen;

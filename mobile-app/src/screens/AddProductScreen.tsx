@@ -11,9 +11,9 @@ import {
   Platform,
 } from 'react-native';
 import { showAlert } from '../alert';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiFetch } from '../api';
 import { colors, fonts } from '../theme';
+import { Button, Screen, ScreenHeader } from '../components/ui';
 import KitchenToggle from '../components/KitchenToggle';
 import VariantsEditor, { VariantDraft, newVariant, parseDraftPrice } from '../components/VariantsEditor';
 
@@ -107,18 +107,12 @@ const AddProductScreen: React.FC<AddProductScreenProps> = ({ navigation }) => {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <Screen>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={{ flex: 1 }}
       >
-        <View style={styles.header}>
-          <TouchableOpacity onPress={() => navigation.goBack()}>
-            <Text style={styles.backBtn}>← Retour</Text>
-          </TouchableOpacity>
-          <Text style={styles.title}>Ajouter un produit</Text>
-          <View style={{ width: 60 }} />
-        </View>
+        <ScreenHeader title="Ajouter un produit" onBack={() => navigation.goBack()} />
 
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           {/* Nom */}
@@ -206,19 +200,10 @@ const AddProductScreen: React.FC<AddProductScreenProps> = ({ navigation }) => {
 
           {error !== '' && <Text style={styles.errorText}>{error}</Text>}
 
-          <TouchableOpacity
-            style={[styles.submitBtn, loading && styles.submitBtnDisabled]}
-            onPress={handleSubmit}
-            disabled={loading}
-          >
-            {loading
-              ? <ActivityIndicator color="white" />
-              : <Text style={styles.submitBtnText}>✅ Ajouter au menu</Text>
-            }
-          </TouchableOpacity>
+          <Button label="Ajouter au menu" variant="success" icon="check" onPress={handleSubmit} loading={loading} height={52} />
         </ScrollView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </Screen>
   );
 };
 

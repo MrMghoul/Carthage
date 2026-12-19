@@ -12,9 +12,10 @@ import {
   Platform,
 } from 'react-native';
 import { showAlert } from '../alert';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiFetch } from '../api';
 import { colors, fonts } from '../theme';
+import Icon from '../components/Icon';
+import { Button, IconButton, Screen, ScreenHeader } from '../components/ui';
 
 interface Table {
   id: number;
@@ -116,16 +117,12 @@ const ManageTablesScreen: React.FC<ManageTablesScreenProps> = ({ navigation }) =
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
-          <Text style={styles.backBtn}>← Retour</Text>
-        </TouchableOpacity>
-        <Text style={styles.title}>Gérer les tables</Text>
-        <TouchableOpacity style={styles.addBtn} onPress={openAdd}>
-          <Text style={styles.addBtnText}>+ Ajouter</Text>
-        </TouchableOpacity>
-      </View>
+    <Screen>
+      <ScreenHeader
+        title="Gérer les tables"
+        onBack={() => navigation.goBack()}
+        right={<Button label="Ajouter" icon="plus" onPress={openAdd} height={44} style={{ paddingHorizontal: 14 }} />}
+      />
 
       {loading ? (
         <ActivityIndicator style={{ marginTop: 40 }} size="large" color={colors.primary} />
@@ -135,20 +132,23 @@ const ManageTablesScreen: React.FC<ManageTablesScreenProps> = ({ navigation }) =
           keyExtractor={item => item.id.toString()}
           contentContainerStyle={styles.list}
           ListEmptyComponent={
-            <Text style={styles.empty}>Aucune table. Appuyez sur "+ Ajouter".</Text>
+            <Text style={styles.empty}>Aucune table. Appuyez sur « Ajouter ».</Text>
           }
           renderItem={({ item }) => (
             <View style={styles.row}>
               <View style={styles.rowInfo}>
                 <Text style={styles.rowNumber}>{item.number}</Text>
-                <Text style={styles.rowCapacity}>👥 {item.capacity} place{item.capacity > 1 ? 's' : ''}</Text>
+                <Text style={styles.rowCapacity}>{item.capacity} place{item.capacity > 1 ? 's' : ''}</Text>
               </View>
               <View style={styles.rowActions}>
-                <TouchableOpacity style={styles.editBtn} onPress={() => openEdit(item)}>
-                  <Text style={styles.editBtnText}>✏️</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.deleteBtn} onPress={() => handleDelete(item)}>
-                  <Text style={styles.deleteBtnText}>🗑</Text>
+                <IconButton icon="edit" label={`Modifier la table ${item.number}`} size={44} onPress={() => openEdit(item)} />
+                <TouchableOpacity
+                  style={styles.deleteBtn}
+                  onPress={() => handleDelete(item)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Supprimer la table ${item.number}`}
+                >
+                  <Icon name="trash" size={20} color={colors.danger} />
                 </TouchableOpacity>
               </View>
             </View>
@@ -190,24 +190,13 @@ const ManageTablesScreen: React.FC<ManageTablesScreenProps> = ({ navigation }) =
             {error !== '' && <Text style={styles.errorText}>{error}</Text>}
 
             <View style={styles.modalActions}>
-              <TouchableOpacity style={styles.cancelBtn} onPress={() => setModalVisible(false)}>
-                <Text style={styles.cancelBtnText}>Annuler</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.saveBtn, saving && { opacity: 0.7 }]}
-                onPress={handleSave}
-                disabled={saving}
-              >
-                {saving
-                  ? <ActivityIndicator color="white" />
-                  : <Text style={styles.saveBtnText}>Enregistrer</Text>
-                }
-              </TouchableOpacity>
+              <Button label="Annuler" variant="ghost" onPress={() => setModalVisible(false)} style={{ flex: 1 }} />
+              <Button label="Enregistrer" icon="check" onPress={handleSave} loading={saving} style={{ flex: 1 }} />
             </View>
           </View>
         </KeyboardAvoidingView>
       </Modal>
-    </SafeAreaView>
+    </Screen>
   );
 };
 

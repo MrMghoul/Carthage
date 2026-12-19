@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useUser } from '../context/UserContext';
 import { showAlert } from '../alert';
 import { colors, fonts } from '../theme';
+import { Screen, ScreenHeader } from '../components/ui';
 import {
   PushPrefs, NO_PREFS, pushSupported, isIosOutsideApp, permissionState,
   getPublicKey, loadPrefs, savePrefs, sendTest,
@@ -90,14 +90,8 @@ const NotificationsScreen: React.FC<NotificationsScreenProps> = ({ navigation })
   );
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
-          <Text style={styles.backBtn}>← Retour</Text>
-        </TouchableOpacity>
-        <Text style={styles.title}>Notifications</Text>
-        <View style={{ width: 84 }} />
-      </View>
+    <Screen>
+      <ScreenHeader title="Notifications" onBack={() => navigation.goBack()} />
 
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.intro}>
@@ -186,7 +180,7 @@ const NotificationsScreen: React.FC<NotificationsScreenProps> = ({ navigation })
           </>
         )}
       </ScrollView>
-    </SafeAreaView>
+    </Screen>
   );
 };
 

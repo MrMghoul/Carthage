@@ -14,6 +14,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { API_URL } from '../config';
 import { showAlert } from '../alert';
 import { colors } from '../theme';
+import Icon from '../components/Icon';
+import { Button } from '../components/ui';
 import CarthageBrand from '../components/CarthageBrand';
 import { Frise, TileBand } from '../components/Zellige';
 
@@ -111,7 +113,7 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ navigation }) => {
       >
         <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
           <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
-            <Text style={styles.backButtonText}>← Retour</Text>
+            <Text style={styles.backButtonText}>‹ Retour</Text>
           </TouchableOpacity>
 
           <CarthageBrand subtitle="Créer un compte pour rejoindre l'équipe" />
@@ -165,23 +167,27 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ navigation }) => {
                 <TouchableOpacity
                   style={[styles.roleOption, roles.serveur && styles.roleOptionSelected]}
                   onPress={() => toggleRole('serveur')}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: roles.serveur }}
                 >
-                  <Text style={styles.roleEmoji}>🛎️</Text>
+                  <Icon name="service" size={22} color={roles.serveur ? colors.primary : colors.muted} />
                   <Text style={[styles.roleText, roles.serveur && styles.roleTextSelected]}>
                     Service
                   </Text>
-                  <Text style={styles.checkmark}>{roles.serveur ? '✅' : '□'}</Text>
+                  <Icon name="check" size={20} color={roles.serveur ? colors.primary : 'transparent'} strokeWidth={2.6} />
                 </TouchableOpacity>
 
                 <TouchableOpacity
                   style={[styles.roleOption, roles.cuisine && styles.roleOptionSelected]}
                   onPress={() => toggleRole('cuisine')}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: roles.cuisine }}
                 >
-                  <Text style={styles.roleEmoji}>🍲</Text>
+                  <Icon name="chef" size={22} color={roles.cuisine ? colors.primary : colors.muted} />
                   <Text style={[styles.roleText, roles.cuisine && styles.roleTextSelected]}>
                     Cuisine
                   </Text>
-                  <Text style={styles.checkmark}>{roles.cuisine ? '✅' : '□'}</Text>
+                  <Icon name="check" size={20} color={roles.cuisine ? colors.primary : 'transparent'} strokeWidth={2.6} />
                 </TouchableOpacity>
               </View>
             </View>
@@ -190,17 +196,7 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ navigation }) => {
               <Text style={styles.errorText}>{error}</Text>
             )}
 
-            <TouchableOpacity
-              style={[styles.registerButton, loading && styles.buttonDisabled]}
-              onPress={handleRegister}
-              disabled={loading}
-            >
-              {loading ? (
-                <ActivityIndicator color="white" />
-              ) : (
-                <Text style={styles.registerButtonText}>Créer le compte</Text>
-              )}
-            </TouchableOpacity>
+            <Button label="Créer le compte" variant="success" onPress={handleRegister} loading={loading} height={52} style={{ marginTop: 10 }} />
 
             <TouchableOpacity
               style={styles.loginLink}
