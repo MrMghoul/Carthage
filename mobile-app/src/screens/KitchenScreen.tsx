@@ -11,6 +11,7 @@ import {
 import { apiFetch } from '../api';
 import { showAlert } from '../alert';
 import { colors, fonts } from '../theme';
+import { ringSupported, isRingEnabled, setRingEnabled, onRingChange, noteTickets } from '../kitchenAlert';
 
 type Status = 'a_faire' | 'en_preparation' | 'pret';
 
@@ -44,42 +45,8 @@ const NEXT: Record<Status, Status> = { a_faire: 'en_preparation', en_preparation
 const STATUS_LABEL: Record<Status, string> = { a_faire: 'À faire', en_preparation: 'En préparation', pret: 'Prêt' };
 const STATUS_ICON: Record<Status, string> = { a_faire: '⏳', en_preparation: '🍳', pret: '✅' };
 
-// ── Sonnerie « nouveau bon » (version web : l'iPhone exige un appui pour autoriser le son) ──
-// Un motif de 3 notes aigües répété 4 fois : environ 4,5 secondes, puis silence.
-let audioContext: any = null;
-const RING_NOTES = [1046, 1318, 1568];   // do – mi – sol, aigus pour couvrir le bruit de cuisine
-const RING_REPEATS = 4;
-const RING_PERIOD = 1.1;                  // secondes entre deux motifs
-
-const playRing = () => {
-  if (!audioContext) return;
-  // Un compresseur permet de jouer plus fort sans saturer le haut-parleur
-  const out = audioContext.createDynamicsCompressor();
-  out.threshold.value = -12;
-  out.ratio.value = 12;
-  out.connect(audioContext.destination);
-  const start = audioContext.currentTime + 0.05;
-  for (let r = 0; r < RING_REPEATS; r++) {
-    RING_NOTES.forEach((freq, i) => {
-      const t = start + r * RING_PERIOD + i * 0.14;
-      const osc = audioContext.createOscillator();
-      const gain = audioContext.createGain();
-      osc.type = 'square';                // timbre plus perçant qu'une note pure
-      osc.frequency.value = freq;
-      gain.gain.setValueAtTime(0.0001, t);
-      gain.gain.exponentialRampToValueAtTime(0.9, t + 0.01);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
-      osc.connect(gain).connect(out);
-      osc.start(t);
-      osc.stop(t + 0.15);
-    });
-  }
-};
-
 // ── Écran toujours allumé pendant que l'écran Cuisine est affiché ──
 const wakeLockSupported = Platform.OS === 'web' && typeof navigator !== 'undefined' && 'wakeLock' in navigator;
-const canPlaySound = Platform.OS === 'web' && typeof window !== 'undefined' &&
-  !!((window as any).AudioContext || (window as any).webkitAudioContext);
 
 const KitchenScreen: React.FC<KitchenScreenProps> = () => {
   const [active, setActive] = useState<Ticket[]>([]);
@@ -87,14 +54,13 @@ const KitchenScreen: React.FC<KitchenScreenProps> = () => {
   const [loading, setLoading] = useState(true);
   const [offline, setOffline] = useState(false);
   const [showRecent, setShowRecent] = useState(false);
-  const [soundOn, setSoundOn] = useState(false);
+  // La sonnerie est réglée pour toute l'app : elle reste active quand on change d'onglet
+  const [soundOn, setSoundOn] = useState(isRingEnabled());
+  useEffect(() => onRingChange(setSoundOn), []);
   const [screenAwake, setScreenAwake] = useState(false);
   const [, setTick] = useState(0); // fait avancer les minuteurs
 
   const fetchedAt = useRef(Date.now());    // moment du dernier chargement
-  const knownIds = useRef<Set<number> | null>(null);
-  const soundRef = useRef(false);
-  soundRef.current = soundOn;
 
   const fetchTickets = useCallback(async () => {
     // Inutile de recharger quand l'app est en arrière-plan
@@ -105,14 +71,8 @@ const KitchenScreen: React.FC<KitchenScreenProps> = () => {
       const data = await res.json();
       fetchedAt.current = Date.now();
 
-      // Nouveau bon arrivé depuis le dernier chargement → ding
-      const ids = new Set<number>(data.active.map((t: Ticket) => t.id));
-      if (knownIds.current && soundRef.current) {
-        for (const id of ids) {
-          if (!knownIds.current.has(id)) { playRing(); break; }
-        }
-      }
-      knownIds.current = new Set([...(knownIds.current ?? []), ...ids]);
+      // Nouveau bon arrivé → sonnerie (une seule fois par bon, si elle est activée)
+      noteTickets(data.active.map((t: Ticket) => t.id));
 
       setActive(data.active);
       setRecent(data.recent);
@@ -157,15 +117,7 @@ const KitchenScreen: React.FC<KitchenScreenProps> = () => {
     };
   }, []);
 
-  const enableSound = () => {
-    if (!canPlaySound) return;
-    if (soundOn) { setSoundOn(false); return; }
-    const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext;
-    audioContext = audioContext ?? new Ctx();
-    audioContext.resume?.();
-    playRing(); // l'appui débloque le son sur iPhone, et permet de vérifier le volume
-    setSoundOn(true);
-  };
+  const enableSound = () => setRingEnabled(!soundOn);
 
   // Ancienneté donnée par le serveur + temps écoulé depuis le chargement
   const minutesSince = (ticket: Ticket) =>
@@ -248,7 +200,7 @@ const KitchenScreen: React.FC<KitchenScreenProps> = () => {
     <View style={styles.container}>
       <View style={styles.topBar}>
         <Text style={styles.sectionTitle}>Bons en cours ({active.length})</Text>
-        {canPlaySound && (
+        {ringSupported && (
           <TouchableOpacity
             style={[styles.soundBtn, soundOn && styles.soundBtnOn]}
             onPress={enableSound}

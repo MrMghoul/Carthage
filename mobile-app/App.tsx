@@ -15,9 +15,12 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import AppNavigator from './src/navigation/AppNavigator';
 import { registerServiceWorker } from './src/push';
+import { listenForKitchenPush } from './src/kitchenAlert';
 
 // Service worker : reçoit les notifications, même app fermée (version web)
 registerServiceWorker();
+// App ouverte : une notification « nouveau bon » déclenche la sonnerie de la cuisine
+listenForKitchenPush();
 
 export default function App() {
   // Polices de la charte Carthage (les mêmes que sur les boîtes et le menu)

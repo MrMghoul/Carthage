@@ -14,6 +14,10 @@ self.addEventListener('push', event => {
   const title = data.title || 'Carthage';
   const group = data.group || null;
   event.waitUntil((async () => {
+    // Prévient l'app si elle est ouverte (ex. sonnerie de la cuisine à l'arrivée d'un bon)
+    const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    clients.forEach(client => client.postMessage({ type: 'carthage-push', kind: data.kind, ticketId: data.ticketId }));
+
     // Une alerte importante arrive plusieurs fois de suite : chaque envoi est une nouvelle
     // notification (pour que le téléphone sonne / vibre à chaque fois), mais on retire les
     // précédentes du même groupe pour n'en laisser qu'une à l'écran.

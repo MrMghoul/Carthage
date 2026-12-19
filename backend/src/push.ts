@@ -41,12 +41,13 @@ export interface PushMessage {
   title: string;
   body: string;
   group?: string; // les notifications d'un même groupe se remplacent (une seule reste affichée)
+  kind?: 'kitchen' | 'ready' | 'test'; // permet à l'app ouverte de réagir (sonnerie cuisine)
+  ticketId?: number;
 }
 
-// Alertes importantes (nouveau bon, plats prêts) : envoyées plusieurs fois à quelques secondes
-// d'intervalle, pour que le téléphone sonne / vibre plusieurs fois et ne se confonde pas
-// avec une notification ordinaire.
-const ALERT_REPEATS = 3;
+// Nombre d'envois par alerte. Essayé à 3 (pour faire sonner plusieurs fois) : sur iPhone,
+// chaque envoi affiche une nouvelle bannière, jugé gênant → une seule fois.
+const ALERT_REPEATS = 1;
 const ALERT_INTERVAL_MS = 2500;
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -113,6 +114,8 @@ export const notifyNewTicket = (ticketId: number) => inBackground(async () => {
     title: `🚨 CUISINE – Table ${ticket.table_number}${ticket.is_addition ? ' (ajout)' : ''}`,
     body: `Nouveau bon : ${ticket.dishes} plat${ticket.dishes > 1 ? 's' : ''} à préparer`,
     group: `bon-${ticketId}`,
+    kind: 'kitchen',
+    ticketId,
   }, ALERT_REPEATS);
 });
 
@@ -142,6 +145,7 @@ export const notifyDishesReady = (orderId: number) => inBackground(async () => {
     title: `🍽️ PRÊT – Table ${info.table_number}`,
     body: `${info.ready} plat${info.ready > 1 ? 's' : ''} prêt${info.ready > 1 ? 's' : ''} à servir`,
     group: `pret-${orderId}`,
+    kind: 'ready',
   }, ALERT_REPEATS);
 });
 
@@ -151,6 +155,5 @@ export const notifyTest = async (subscriptionId: number) => {
     'SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE id = $1',
     [subscriptionId]
   )).rows;
-  // L'essai reproduit une vraie alerte (3 fois), pour entendre ce que ça donne
-  await sendTo(sub, { title: '🔔 Carthage – Essai', body: 'Les notifications fonctionnent sur ce téléphone.', group: 'test' }, ALERT_REPEATS);
+  await sendTo(sub, { title: '🔔 Carthage – Essai', body: 'Les notifications fonctionnent sur ce téléphone.', group: 'test', kind: 'test' });
 };
