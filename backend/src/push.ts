@@ -40,20 +40,31 @@ export const getPublicKey = () => publicKey;
 export interface PushMessage {
   title: string;
   body: string;
-  tag?: string; // une notification avec le même tag remplace la précédente
+  group?: string; // les notifications d'un même groupe se remplacent (une seule reste affichée)
 }
 
-// Envoie à une liste d'abonnements ; supprime ceux qui n'existent plus (téléphone désabonné)
-const sendTo = async (subs: { id: number; endpoint: string; p256dh: string; auth: string }[], msg: PushMessage) => {
-  if (!publicKey || subs.length === 0) return;
+// Alertes importantes (nouveau bon, plats prêts) : envoyées plusieurs fois à quelques secondes
+// d'intervalle, pour que le téléphone sonne / vibre plusieurs fois et ne se confonde pas
+// avec une notification ordinaire.
+const ALERT_REPEATS = 3;
+const ALERT_INTERVAL_MS = 2500;
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+type Sub = { id: number; endpoint: string; p256dh: string; auth: string };
+
+// Envoie une fois à chaque abonnement ; renvoie ceux qui ont reçu.
+// Supprime ceux qui n'existent plus (téléphone désabonné ou app supprimée).
+const sendOnce = async (subs: Sub[], msg: PushMessage): Promise<Sub[]> => {
   const payload = JSON.stringify(msg);
+  const delivered: Sub[] = [];
   await Promise.all(subs.map(async sub => {
     try {
       await webpush.sendNotification(
         { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
         payload,
-        { TTL: 600, urgency: 'high' }
+        { TTL: 120, urgency: 'high' }
       );
+      delivered.push(sub);
     } catch (error: any) {
       if (error?.statusCode === 404 || error?.statusCode === 410) {
         await pool.query('DELETE FROM push_subscriptions WHERE id = $1', [sub.id]).catch(() => {});
@@ -62,6 +73,17 @@ const sendTo = async (subs: { id: number; endpoint: string; p256dh: string; auth
       }
     }
   }));
+  return delivered;
+};
+
+// repeats > 1 : alerte renvoyée plusieurs fois (aux seuls téléphones qui ont bien reçu)
+const sendTo = async (subs: Sub[], msg: PushMessage, repeats = 1) => {
+  if (!publicKey || subs.length === 0) return;
+  let targets = subs;
+  for (let i = 0; i < repeats && targets.length > 0; i++) {
+    if (i > 0) await sleep(ALERT_INTERVAL_MS);
+    targets = await sendOnce(targets, msg);
+  }
 };
 
 // Ne bloque jamais la requête en cours : l'envoi se fait en arrière-plan
@@ -88,10 +110,10 @@ export const notifyNewTicket = (ticketId: number) => inBackground(async () => {
      WHERE s.notify_kitchen AND u.approved AND ('cuisine' = ANY(u.roles) OR u.is_admin)`
   )).rows;
   await sendTo(subs, {
-    title: `🔔 Nouveau bon : Table ${ticket.table_number}${ticket.is_addition ? ' (ajout)' : ''}`,
-    body: `${ticket.dishes} plat${ticket.dishes > 1 ? 's' : ''} à préparer`,
-    tag: `bon-${ticketId}`,
-  });
+    title: `🚨 CUISINE – Table ${ticket.table_number}${ticket.is_addition ? ' (ajout)' : ''}`,
+    body: `Nouveau bon : ${ticket.dishes} plat${ticket.dishes > 1 ? 's' : ''} à préparer`,
+    group: `bon-${ticketId}`,
+  }, ALERT_REPEATS);
 });
 
 // Plats prêts sur une commande → « toutes les tables », ou « mes tables » pour le serveur
@@ -117,10 +139,10 @@ export const notifyDishesReady = (orderId: number) => inBackground(async () => {
     [orderId]
   )).rows;
   await sendTo(subs, {
-    title: `🍽️ Table ${info.table_number} : ${info.ready} plat${info.ready > 1 ? 's' : ''} prêt${info.ready > 1 ? 's' : ''}`,
-    body: 'À servir',
-    tag: `pret-${orderId}`,
-  });
+    title: `🍽️ PRÊT – Table ${info.table_number}`,
+    body: `${info.ready} plat${info.ready > 1 ? 's' : ''} prêt${info.ready > 1 ? 's' : ''} à servir`,
+    group: `pret-${orderId}`,
+  }, ALERT_REPEATS);
 });
 
 // Notification d'essai vers un seul téléphone
@@ -129,5 +151,6 @@ export const notifyTest = async (subscriptionId: number) => {
     'SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE id = $1',
     [subscriptionId]
   )).rows;
-  await sendTo(sub, { title: '🔔 Carthage', body: 'Les notifications fonctionnent sur ce téléphone.', tag: 'test' });
+  // L'essai reproduit une vraie alerte (3 fois), pour entendre ce que ça donne
+  await sendTo(sub, { title: '🔔 Carthage – Essai', body: 'Les notifications fonctionnent sur ce téléphone.', group: 'test' }, ALERT_REPEATS);
 };

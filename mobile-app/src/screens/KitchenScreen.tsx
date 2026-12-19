@@ -44,24 +44,40 @@ const NEXT: Record<Status, Status> = { a_faire: 'en_preparation', en_preparation
 const STATUS_LABEL: Record<Status, string> = { a_faire: 'À faire', en_preparation: 'En préparation', pret: 'Prêt' };
 const STATUS_ICON: Record<Status, string> = { a_faire: '⏳', en_preparation: '🍳', pret: '✅' };
 
-// ── Son « ding » (version web : l'iPhone exige un appui pour autoriser le son) ──
+// ── Sonnerie « nouveau bon » (version web : l'iPhone exige un appui pour autoriser le son) ──
+// Un motif de 3 notes aigües répété 4 fois : environ 4,5 secondes, puis silence.
 let audioContext: any = null;
-const playDing = () => {
+const RING_NOTES = [1046, 1318, 1568];   // do – mi – sol, aigus pour couvrir le bruit de cuisine
+const RING_REPEATS = 4;
+const RING_PERIOD = 1.1;                  // secondes entre deux motifs
+
+const playRing = () => {
   if (!audioContext) return;
-  const now = audioContext.currentTime;
-  [880, 1320].forEach((freq, i) => {
-    const osc = audioContext.createOscillator();
-    const gain = audioContext.createGain();
-    osc.type = 'sine';
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0.0001, now + i * 0.18);
-    gain.gain.exponentialRampToValueAtTime(0.4, now + i * 0.18 + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.18 + 0.35);
-    osc.connect(gain).connect(audioContext.destination);
-    osc.start(now + i * 0.18);
-    osc.stop(now + i * 0.18 + 0.4);
-  });
+  // Un compresseur permet de jouer plus fort sans saturer le haut-parleur
+  const out = audioContext.createDynamicsCompressor();
+  out.threshold.value = -12;
+  out.ratio.value = 12;
+  out.connect(audioContext.destination);
+  const start = audioContext.currentTime + 0.05;
+  for (let r = 0; r < RING_REPEATS; r++) {
+    RING_NOTES.forEach((freq, i) => {
+      const t = start + r * RING_PERIOD + i * 0.14;
+      const osc = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      osc.type = 'square';                // timbre plus perçant qu'une note pure
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.9, t + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
+      osc.connect(gain).connect(out);
+      osc.start(t);
+      osc.stop(t + 0.15);
+    });
+  }
 };
+
+// ── Écran toujours allumé pendant que l'écran Cuisine est affiché ──
+const wakeLockSupported = Platform.OS === 'web' && typeof navigator !== 'undefined' && 'wakeLock' in navigator;
 const canPlaySound = Platform.OS === 'web' && typeof window !== 'undefined' &&
   !!((window as any).AudioContext || (window as any).webkitAudioContext);
 
@@ -72,6 +88,7 @@ const KitchenScreen: React.FC<KitchenScreenProps> = () => {
   const [offline, setOffline] = useState(false);
   const [showRecent, setShowRecent] = useState(false);
   const [soundOn, setSoundOn] = useState(false);
+  const [screenAwake, setScreenAwake] = useState(false);
   const [, setTick] = useState(0); // fait avancer les minuteurs
 
   const fetchedAt = useRef(Date.now());    // moment du dernier chargement
@@ -92,7 +109,7 @@ const KitchenScreen: React.FC<KitchenScreenProps> = () => {
       const ids = new Set<number>(data.active.map((t: Ticket) => t.id));
       if (knownIds.current && soundRef.current) {
         for (const id of ids) {
-          if (!knownIds.current.has(id)) { playDing(); break; }
+          if (!knownIds.current.has(id)) { playRing(); break; }
         }
       }
       knownIds.current = new Set([...(knownIds.current ?? []), ...ids]);
@@ -114,13 +131,39 @@ const KitchenScreen: React.FC<KitchenScreenProps> = () => {
     return () => { clearInterval(refresh); clearInterval(timers); };
   }, [fetchTickets]);
 
+  // Empêche la mise en veille tant que l'écran Cuisine est affiché (le verrou saute quand l'app
+  // passe en arrière-plan : on le redemande au retour)
+  useEffect(() => {
+    if (!wakeLockSupported) return;
+    let lock: any = null;
+    let cancelled = false;
+    const acquire = async () => {
+      if (document.visibilityState !== 'visible' || lock) return;
+      try {
+        lock = await (navigator as any).wakeLock.request('screen');
+        if (cancelled) { lock.release(); return; }
+        setScreenAwake(true);
+        lock.addEventListener?.('release', () => { lock = null; setScreenAwake(false); });
+      } catch {
+        setScreenAwake(false);
+      }
+    };
+    acquire();
+    document.addEventListener('visibilitychange', acquire);
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', acquire);
+      lock?.release?.();
+    };
+  }, []);
+
   const enableSound = () => {
     if (!canPlaySound) return;
     if (soundOn) { setSoundOn(false); return; }
     const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext;
     audioContext = audioContext ?? new Ctx();
     audioContext.resume?.();
-    playDing(); // l'appui débloque le son sur iPhone, et permet de vérifier le volume
+    playRing(); // l'appui débloque le son sur iPhone, et permet de vérifier le volume
     setSoundOn(true);
   };
 
@@ -209,14 +252,15 @@ const KitchenScreen: React.FC<KitchenScreenProps> = () => {
           <TouchableOpacity
             style={[styles.soundBtn, soundOn && styles.soundBtnOn]}
             onPress={enableSound}
-            accessibilityLabel={soundOn ? 'Couper le son' : 'Activer le son'}
+            accessibilityLabel={soundOn ? 'Couper la sonnerie' : 'Activer la sonnerie'}
           >
             <Text style={[styles.soundText, soundOn && styles.soundTextOn]}>
-              {soundOn ? '🔔 Son activé' : '🔕 Activer le son'}
+              {soundOn ? '🔔 Sonnerie active' : '🔕 Activer la sonnerie'}
             </Text>
           </TouchableOpacity>
         )}
       </View>
+      {screenAwake && <Text style={styles.awake}>☀️ Écran toujours allumé — laissez le téléphone branché</Text>}
 
       {offline && <Text style={styles.offline}>Connexion au serveur… nouvel essai dans quelques secondes</Text>}
 
@@ -274,8 +318,9 @@ const styles: any = StyleSheet.create({
     paddingBottom: 8,
     gap: 8,
   },
-  sectionTitle: { fontFamily: fonts.title, fontSize: 22, color: colors.ink },
+  sectionTitle: { fontFamily: fonts.title, fontSize: 22, color: colors.ink, flexShrink: 1 },
   soundBtn: {
+    flexShrink: 0,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 20,
@@ -283,6 +328,7 @@ const styles: any = StyleSheet.create({
     borderColor: colors.primary,
   },
   soundBtnOn: { backgroundColor: colors.primary },
+  awake: { fontSize: 12, color: colors.muted, paddingHorizontal: 16, marginBottom: 4 },
   soundText: { fontSize: 13, fontWeight: '700', color: colors.primary },
   soundTextOn: { color: 'white' },
   offline: {

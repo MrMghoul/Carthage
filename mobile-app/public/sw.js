@@ -12,17 +12,25 @@ self.addEventListener('push', event => {
     data = { title: 'Carthage', body: event.data ? event.data.text() : '' };
   }
   const title = data.title || 'Carthage';
-  event.waitUntil(
-    self.registration.showNotification(title, {
+  const group = data.group || null;
+  event.waitUntil((async () => {
+    // Une alerte importante arrive plusieurs fois de suite : chaque envoi est une nouvelle
+    // notification (pour que le téléphone sonne / vibre à chaque fois), mais on retire les
+    // précédentes du même groupe pour n'en laisser qu'une à l'écran.
+    if (group) {
+      const previous = await self.registration.getNotifications();
+      previous.filter(n => n.data && n.data.group === group).forEach(n => n.close());
+    }
+    await self.registration.showNotification(title, {
       body: data.body || '',
-      tag: data.tag,
-      renotify: !!data.tag,            // re-sonne même si une notification du même tag est déjà affichée
+      tag: group ? `${group}-${Date.now()}` : undefined,
       icon: '/icon-192.png',
       badge: '/icon-192.png',
-      vibrate: [200, 100, 200, 100, 300], // Android (l'iPhone suit ses propres réglages)
-      data: { url: '/' },
-    })
-  );
+      vibrate: [300, 150, 300, 150, 300], // Android (l'iPhone suit ses propres réglages)
+      requireInteraction: !!group,        // reste affichée jusqu'à ce qu'on la touche (si possible)
+      data: { url: '/', group },
+    });
+  })());
 });
 
 // Toucher la notification ouvre l'app (ou la remet au premier plan)
